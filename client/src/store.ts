@@ -30,3 +30,28 @@ export function save(s: Settings): void {
     /* storage blocked: the settings last as long as the page */
   }
 }
+
+/** An unfinished game against the computer: it survives leaving the page. */
+export interface Saved {
+  level: Level
+  me: 1 | 2
+  layout: Layout
+  moves: number[]
+}
+const GAME = 'hexodus-game'
+export function keepGame(g: Saved | null): void {
+  try {
+    if (g) localStorage.setItem(GAME, JSON.stringify(g))
+    else localStorage.removeItem(GAME)
+  } catch {
+    /* storage blocked */
+  }
+}
+export function savedGame(): Saved | null {
+  try {
+    const g = JSON.parse(localStorage.getItem(GAME) ?? 'null') as Saved | null
+    return g && [1, 2, 3, 4, 5].includes(g.level) && (g.me === 1 || g.me === 2) && (g.layout === 'daisy' || g.layout === 'classic') && Array.isArray(g.moves) && g.moves.length > 0 ? g : null
+  } catch {
+    return null
+  }
+}

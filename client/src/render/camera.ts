@@ -45,6 +45,12 @@ export class Rig {
   scale(k: number): void {
     this.tZoom = clamp(this.tZoom * k, 0.55, 1.5)
   }
+  /** A view of one's own (the instructions): turn, tilt and closeness relative to the usual one. */
+  pose(yaw: number, pitch = 0, zoom = 1): void {
+    this.tYaw = this.nearest(this.home + yaw)
+    this.tPitch = clamp(this.rest + pitch, 0.32, 1.5)
+    this.tZoom = zoom
+  }
   reset(): void {
     this.tYaw = this.nearest(this.home)
     this.tPitch = this.rest
@@ -53,6 +59,15 @@ export class Rig {
   focus(p: THREE.Vector3 | null, amount = 0): void {
     this.tDolly = p ? amount : 0
     this.tLook.copy(p ?? new THREE.Vector3()).multiplyScalar(p ? 0.35 : 0)
+  }
+
+  /** Looks after something that falls: towards it and a step back, so that board and lake are both in the picture. */
+  follow(p: THREE.Vector3): void {
+    this.tDolly = -0.13
+    // sideways only a little where a panel stands beside the board: it would slide under it
+    const [rx, rz] = [Math.cos(this.yaw), -Math.sin(this.yaw)]
+    const side = (p.x * rx + p.z * rz) * (this.menu || this.inset.left > 150 ? 0.36 : 0)
+    this.tLook.set(p.x * 0.42 - rx * side, -4.2, p.z * 0.42 - rz * side)
   }
 
   update(dt: number, time: number, w: number, h: number): void {

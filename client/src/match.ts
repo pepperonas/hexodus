@@ -40,6 +40,10 @@ export class Match {
   private readonly pilot = new Ai()
   /** The autopilot plays this side. Known to nobody but this page. */
   auto = false
+  /** The best move is shown on this side's turn. Known to nobody but this page. */
+  hinting = false
+  private hint: { game: Game; effect: Effect } | null = null
+  private asked: Game | null = null
 
   constructor(
     private readonly stage: Stage,
@@ -91,7 +95,7 @@ export class Match {
         const { level } = this.mode
         void this.bot.move(g, level, 750 + Math.random() * 500).then((m) => this.alive && this.game === g && !this.end && this.play(m))
       }
-      if (this.auto) this.pilot.ponder(g)
+      if (this.auto || this.hinting) this.pilot.ponder(g)
     } else if (this.auto && this.planned !== g) {
       this.planned = g
       const t = performance.now()
@@ -102,10 +106,27 @@ export class Match {
           if (this.alive && this.auto && this.game === g && !this.end) this.play(m)
         }, Math.max(0, wait))
       })
-    }
+    } else if (this.hinting && !this.auto) this.advise(g)
   }
 
+  setHint(on: boolean): void {
+    this.hinting = on
+    this.hint = this.asked = null
+    if (!this.auto) this.pilot.cancel()
+    if (on && !this.showing) this.turnForPilot()
+    this.refresh()
+  }
+  private advise(g: Game): void {
+    if (this.asked === g) return
+    this.asked = g
+    void this.pilot.move(g, 'hint', 0).then((m) => {
+      if (!this.alive || !this.hinting || this.game !== g || this.end) return
+      this.hint = { game: g, effect: effectOf(g.board, m) }
+      this.refresh()
+    })
+  }
   setAuto(on: boolean): void {
+    this.asked = null
     this.auto = on
     clearTimeout(this.planTimer)
     this.planned = null
@@ -166,7 +187,7 @@ export class Match {
     this.clear()
     this.ev.update()
     // the last marble may still be falling
-    void this.queue.then(() => new Promise((ok) => setTimeout(ok, e.reason === 'goal' && !this.stage.reduced ? 1500 : 250))).then(() => {
+    void this.queue.then(() => this.stage.landed()).then(() => new Promise((ok) => setTimeout(ok, 250))).then(() => {
       if (!this.alive) return
       this.stage.setMarks([])
       this.stage.outcome(e.winner, e.winner === this.me)
@@ -315,6 +336,8 @@ export class Match {
 
   private refresh(): void {
     const marks: Mark[] = this.last.map((cell) => ({ cell, kind: 'last' as const }))
+    const tip = this.ready && !this.auto && this.hint?.game === this.game ? this.hint.effect : null
+    if (tip) for (const s of tip.own) marks.push({ cell: s.from, kind: 'hint' }, { cell: s.to, kind: 'hint' })
     if (this.ready) {
       for (const o of this.opts) {
         const front = o.effect.own.at(-1)!.to
@@ -327,9 +350,10 @@ export class Match {
     }
     this.stage.setMarks(marks)
     const e = this.hover?.effect
-    this.stage.setSelected(this.ready ? this.sel : [], e ? [...e.own, ...e.pushed].map((s) => s.from) : [])
+    this.stage.setSelected(this.ready ? this.sel : [], e ? [...e.own, ...e.pushed].map((s) => s.from) : tip && !this.sel.length ? tip.own.map((s) => s.from) : [])
     // ghosts only where the way is free; a push shows by its red rings
-    this.stage.setGhosts(e && this.ready ? e.own.map((s) => s.to).filter((c) => c < CELLS && this.game.board[c] === 0) : [], !!e?.pushed.length)
+    if (!e && tip && !this.sel.length) this.stage.setGhosts(tip.own.map((s) => s.to).filter((c) => c < CELLS && this.game.board[c] === 0), tip.pushed.length > 0)
+    else this.stage.setGhosts(e && this.ready ? e.own.map((s) => s.to).filter((c) => c < CELLS && this.game.board[c] === 0) : [], !!e?.pushed.length)
   }
   get foe(): Color {
     return other(this.me)

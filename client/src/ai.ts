@@ -1,6 +1,5 @@
-import type { Level } from '../../shared/ai/levels.ts'
 import type { Game } from '../../shared/game/index.ts'
-import type { AiReply, AiRequest } from './ai-worker.ts'
+import type { AiReply, AiRequest, Asked } from './ai-worker.ts'
 
 /** One worker with one memory. Asking again, or `cancel`, drops an answer that is still under way. */
 export class Ai {
@@ -27,7 +26,7 @@ export class Ai {
     this.worker.postMessage(m)
   }
   /** Resolves with the move, never before `atLeast` ms; never at all if cancelled. */
-  move(g: Game, level: Level | 'master', atLeast: number): Promise<number> {
+  move(g: Game, level: Asked, atLeast: number): Promise<number> {
     const id = ++this.id
     const t = performance.now()
     return new Promise((ok) => {

@@ -10,7 +10,9 @@ Kugel-Duell auf einem sechseckigen Obsidianbrett über einem Lava-Abgrund. Wer z
 - **Gegen die KI** in fünf Stufen: Funke, Glut, Flamme, Inferno, Hexodus. Sie läuft im Browser, auch offline.
 - **Online gegen einen Freund:** Link oder sechsstelligen Code schicken, kein Konto. Der Server prüft jeden Zug. Nach einem Abbruch oder Neuladen geht die Partie weiter; ist der Gegner drei Minuten weg, kann man den Sieg beanspruchen. Revanche mit Farbtausch.
 - **Zwei Aufstellungen:** Blüten (Turnierstandard) und klassisch.
-- **Anleitung zum Mitspielen** in vier Schritten, Deutsch und Englisch, installierbar (PWA), Maus, Finger und Tastatur.
+- **Anleitung** in acht kurzen Filmen auf dem echten Brett (Ziel, Aufstellung, Ziehen, Seitwärts, Schieben, was nicht geht, Steuerung, Tipps), danach vier Aufgaben zum Selbermachen.
+- **Weiterspielen:** Eine angefangene Partie gegen die KI wartet im Menü, auch nach dem Schließen der Seite.
+- Deutsch und Englisch, installierbar (PWA), Maus, Finger und Tastatur.
 
 ## Bedienung
 
@@ -31,6 +33,14 @@ Kugel-Duell auf einem sechseckigen Obsidianbrett über einem Lava-Abgrund. Wer z
 - Er steht nirgends im Spiel. Jeder, der die Geste kennt, kann ihn nutzen, auch der Gegner.
 - Das Spiel ist nicht gelöst: Er ist sehr stark, aber keine Garantie, vor allem nicht, wenn man ihn erst im Rückstand einschaltet.
 
+## Die Zughilfe (ebenfalls geheim)
+
+**Fünfmal schnell auf das eigene Namensschild tippen.** Ab dann leuchtet, wenn du dran bist, der beste nächste Zug bläulich auf dem Brett: deine Kugeln und ihr Ziel. Gezogen wird nichts, das machst du selbst. Noch einmal fünfmal tippen schaltet sie aus.
+
+- Gerechnet wird mit derselben Suche wie beim Autopiloten, aber höchstens 1,5 Sekunden, damit die Antwort schnell da ist.
+- Sie bleibt für die Revanche an und endet mit dem Weg ins Menü.
+- Server und Gegner erfahren nichts davon, auch das prüft ein Test. Läuft der Autopilot, zeigt sie nichts.
+
 ## Spielstärke
 
 Selbstspiel mit wechselnden Farben (`npm run arena -- <a> <b> [Partien] [Prozesse] [Zeitfaktor]`):
@@ -47,7 +57,7 @@ Kein Remis nach Originalregel; hier endet eine Partie remis bei dreifacher Stell
 
 ## Bildquellen
 
-Gestein im Hintergrund: „Dark Rock“ und „Rock Boulder Cracked“ von [Poly Haven](https://polyhaven.com) (CC0), je zu einer Textur gepackt (`client/src/render/tex`: Rot und Grün = Normale, Blau = Helligkeit bzw. Risse). Alles andere entsteht im Programm.
+Gestein im Hintergrund: „Dark Rock“ und „Rock Boulder Cracked“ von [Poly Haven](https://polyhaven.com) (CC0), je zu einer Textur gepackt (`client/src/render/tex`: Rot und Grün = Normale, Blau = Helligkeit bzw. Risse). Alles andere entsteht im Programm: Der Lavasee ist eine kleine Strömungsrechnung auf der Grafikkarte (Hitze, Kruste, Risse, Wellen), und stürzende Kugeln reißen darin wirklich Löcher auf.
 
 ## Entwickeln
 
@@ -56,7 +66,7 @@ npm install
 npm run dev                          # Seite auf http://localhost:5173
 npm run build && npm run server      # Seite und Server auf http://127.0.0.1:4289
 npm test && npm run typecheck
-npm run build && npm run build:server && npm run e2e   # elf Abläufe im echten Browser
+npm run build && npm run build:server && npm run e2e   # fünfzehn Abläufe im echten Browser
 npm run icons                        # Icons neu zeichnen
 deploy/deploy.sh                     # ausrollen (nur sauberer main == origin/main)
 ```

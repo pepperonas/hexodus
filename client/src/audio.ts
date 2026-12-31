@@ -134,6 +134,13 @@ export class Sound implements StageSound {
     this.hiss(1500, 0.4, 0.4, 1.6, { type: 'lowpass', to: 130, attack: 0.012, wet: 0.7 })
     this.hiss(5200, 0.7, 0.07, 2.2, { attack: 0.12, wet: 0.6 })
   }
+  /** A bubble bursts in the melt: a wet, falling gulp. */
+  blurp(k: number, x: number): void {
+    if (!this.ctx) return
+    const f = 150 - k * 70 + Math.random() * 40
+    this.tone(f, 0.05 + 0.2 * k, 0.16 + 0.16 * k, { to: f * 0.42, attack: 0.02, pan: x, wet: 0.9 })
+    this.hiss(700 + Math.random() * 500, 1.2, 0.02 + 0.06 * k, 0.3 + k * 0.4, { to: 240, attack: 0.03, pan: x, wet: 0.8 })
+  }
   finale(win: boolean | null): void {
     if (!this.ctx) return
     const notes = win === null ? [220, 277.2, 329.6] : win ? [146.8, 220, 293.7, 370, 440, 587.3] : [146.8, 174.6, 207.7, 103.8]

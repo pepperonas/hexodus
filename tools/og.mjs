@@ -20,7 +20,8 @@ try {
   await page.goto(`http://127.0.0.1:${server.address().port}/`)
   await page.waitForFunction(() => window.__hexodus?.stage.frames > 3, null, { timeout: 40_000 })
   await page.evaluate(async () => {
-    const { stage } = window.__hexodus
+    const { stage, attract } = window.__hexodus
+    attract.stop()
     document.querySelectorAll('#panel, #hud, #fade, #toast').forEach((e) => (e.style.display = 'none'))
     stage.setQuality('high')
     stage.frozen = true
@@ -45,15 +46,15 @@ try {
       stage.step(1 / 60)
       const m = stage.marbles.find((x) => x.cell === 61)
       if (m && m.mesh.position.y < -0.05) {
-        stage.abyss.burst(m.mesh.position.clone().setY(0.15), 90, 4.5, 0.9)
-        for (let k = 0; k < 10; k++) stage.step(1 / 60)
+        stage.abyss.burst(m.mesh.position.clone(), 60, 5.5, 0.9)
+        for (let k = 0; k < 14; k++) stage.step(1 / 60)
         break
       }
     }
     const css = new CSSStyleSheet()
     css.replaceSync(`.og { position: fixed; left: 0; right: 0; top: 34px; text-align: center; z-index: 9 }
       .og .mark { font-size: 124px } .og p + p { margin: 12px 0 0; font: 500 27px/1.2 Figtree; color: #f0e2d6; text-shadow: 0 2px 14px #000 }
-      .og::before { content: ''; position: fixed; inset: 0; z-index: -1; background: linear-gradient(180deg, rgba(8,5,5,.88), rgba(8,5,5,.35) 32%, transparent 48%) }`)
+      .og::before { content: ''; position: fixed; inset: 0; z-index: -1; background: linear-gradient(180deg, rgba(8,5,5,.72), rgba(8,5,5,.25) 32%, transparent 48%) }`)
     document.adoptedStyleSheets = [css]
     const o = document.createElement('div')
     o.className = 'og'

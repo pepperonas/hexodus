@@ -63,6 +63,26 @@ const hold = async (p, ms) => {
   await p.waitForTimeout(ms)
   await p.mouse.up()
 }
+/** Quick taps on the own name plate. */
+const taps = async (p, n = 5) => {
+  const b = await p.locator('#me').boundingBox()
+  for (let i = 0; i < n; i++) await p.mouse.click(b.x + b.width / 2, b.y + b.height / 2)
+}
+const films = async (from, to) => {
+  const p = await open()
+  await p.click('text=Anleitung')
+  // the pauses run four times as fast, the marbles at their usual pace
+  await p.evaluate(() => {
+    const real = window.setTimeout
+    window.setTimeout = (f, ms, ...r) => real(f, ms / 4, ...r)
+  })
+  for (let i = from; i <= to; i++) {
+    const had = await p.evaluate(() => window.__hexodus.tour().loops)
+    await p.click(`.rail li:nth-child(${i}) button`)
+    await p.waitForFunction((n) => window.__hexodus.tour().loops > n, had, { timeout: 40_000 })
+  }
+  return p
+}
 async function pair() {
   const a = await open()
   await a.click('text=Online mit Freund')
@@ -115,7 +135,9 @@ const tests = {
   },
   async guide() {
     const p = await open()
-    await p.click('text=So geht')
+    await p.click('text=Anleitung')
+    await p.click('.rail li:last-child button')
+    await p.click('text=Selbst ausprobieren')
     for (let step = 1; step <= 4; step++) {
       await p.locator('#coach', { hasText: `Schritt ${step} / 4` }).waitFor({ timeout: 15_000 })
       await ready(p)
@@ -234,6 +256,54 @@ Object.assign(tests, {
     assert.equal((await state(white)).n, 0)
     await until(white, () => window.__hexodus.match().game.moves.length === 1, 15_000)
     assert.equal((await state(black)).auto, true)
+  },
+  // five quick taps show the best move and nothing else; the friend's page learns nothing
+  async hint() {
+    const { a, b, black, white } = await pair()
+    const hint = (p) => p.evaluate(() => window.__hexodus.match().hint && { own: window.__hexodus.match().hint.effect.own.length, now: window.__hexodus.match().hint.game === window.__hexodus.match().game })
+    await ready(black)
+    await taps(black, 4)
+    await black.waitForTimeout(1500)
+    assert.equal(await black.evaluate(() => window.__hexodus.match().hinting), false, 'four are not enough')
+    await taps(black)
+    await until(black, () => window.__hexodus.match().hint)
+    assert.ok((await hint(black)).own >= 1)
+    await black.waitForTimeout(2500)
+    assert.equal((await state(black)).n, 0, 'it only shows, it does not play')
+    await act(black)
+    await act(white)
+    await until(black, () => window.__hexodus.match().hint?.game === window.__hexodus.match().game && window.__hexodus.match().ready)
+    await taps(black)
+    assert.equal(await hint(black), null)
+    for (const p of [a, b]) {
+      const all = p.wire.map(([, s]) => JSON.parse(s))
+      for (const m of all.filter((m) => m.t === 'move')) assert.ok(Object.keys(m).every((k) => ['end', 'm', 'n', 't'].includes(k)))
+      assert.ok(!JSON.stringify(all).includes('hint'))
+    }
+  },
+  async films1() {
+    await films(1, 4)
+  },
+  async films2() {
+    const p = await films(5, 8)
+    await p.keyboard.press('Escape')
+    await p.locator('text=Gegen die KI').waitFor()
+  },
+  // an unfinished game waits in the menu, also after closing the page
+  async resume() {
+    const p = await open()
+    await p.click('text=Gegen die KI')
+    await p.click('text=Spiel starten')
+    await act(p)
+    await ready(p)
+    const { moves } = await state(p)
+    await p.click('[title="Menü"]')
+    await p.locator('text=Weiterspielen').waitFor()
+    await p.reload()
+    await p.click('text=Weiterspielen', { timeout: 40_000 })
+    await ready(p)
+    assert.deepEqual((await state(p)).moves, moves)
+    await act(p)
   },
   async twoTabs() {
     const { a, b } = await pair()

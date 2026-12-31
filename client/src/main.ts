@@ -1,9 +1,10 @@
-import { BLACK, WHITE, type Color } from '../../shared/game/index.ts'
+import { BLACK, replay, WHITE, type Color } from '../../shared/game/index.ts'
 import { LEVELS, type Level } from '../../shared/ai/levels.ts'
 import { CODE_LENGTH, isCode, type End, type ServerMsg } from '../../shared/net/index.ts'
 import { Ai } from './ai.ts'
 import { Sound } from './audio.ts'
-import { onLongPress } from './cheat.ts'
+import { Attract } from './attract.ts'
+import { onLongPress, onTaps } from './cheat.ts'
 import { lessons } from './guide.ts'
 import { getLang, setLang, t, type Key, type Lang } from './i18n.ts'
 import { Match, type MatchEvents, type Mode } from './match.ts'
@@ -11,7 +12,8 @@ import { Connection, ROOM_KEY } from './net/connection.ts'
 import { BUILD } from './net/version.ts'
 import type { QualitySetting } from './render/quality.ts'
 import { Stage } from './render/stage.ts'
-import { load, save } from './store.ts'
+import { keepGame, load, save, savedGame } from './store.ts'
+import { Tour } from './tour.ts'
 import { h, icon } from './ui/dom.ts'
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T
@@ -26,12 +28,15 @@ setLang(S.lang)
 const sound = new Sound()
 sound.set(S.volume, S.muted)
 const stage = new Stage(canvas)
-stage.sound = sound
+const attract = new Attract(stage)
 stage.setQuality(S.quality)
 
 let match: Match | null = null
 let names: { me: string; foe: string } = { me: '', foe: '' }
 let foeAway = false
+let tour: Tour | null = null
+/** The best move is shown until the player taps again, also in the next game against the same opponent. */
+let hinting = false
 
 // ---- panels ---------------------------------------------------------------------------------------------------------
 
@@ -73,8 +78,15 @@ function layout(): void {
   const ht = innerHeight
   const tall = w <= 760 && ht > w
   const inset = { top: 0, bottom: 0, left: 0, right: 0 }
-  if (stage.rig.menu || !panel.hidden) {
-    if (tall) inset.bottom = ht * 0.5
+  if (tour) {
+    const card = $('tour').querySelector<HTMLElement>('.card')?.getBoundingClientRect()
+    if (tall) {
+      inset.top = 40
+      inset.bottom = ht - (card?.top ?? ht * 0.6) + 4
+    } else inset.left = (card?.right ?? 440) - 10
+  } else if (stage.rig.menu || !panel.hidden) {
+    // the board keeps clear of the panel, whatever its height
+    if (tall) inset.bottom = Math.min(ht * 0.74, Math.max(ht * 0.5, ht - (panel.querySelector('.sheet')?.getBoundingClientRect().top ?? 0)))
     else inset.left = Math.min(w * 0.42, 560)
   } else if (match) {
     if (tall) {
@@ -94,16 +106,29 @@ function layout(): void {
 }
 addEventListener('resize', layout)
 
+/** One of the big entries of the menu: what it is, and in a few words what to expect. */
+const choice = (ic: Parameters<typeof icon>[0], k: Key, sub: string, fn: () => void, hot = false) =>
+  h('button', { class: hot ? 'choice hot' : 'choice', type: 'button', onclick: () => (sound.unlock(), sound.tap(), fn()) }, h('span', { class: 'gem' }, icon(ic)), h('span', { class: 'what' }, h('b', {}, t(k)), h('small', {}, sub)), icon('next'))
+
 function home(): void {
   leaveMatch()
-  show(() =>
+  hinting = false
+  show(() => {
+    const old = savedGame()
+    const choices = [
+      old && choice('play', 'goOn', `${t(`l${old.level}` as Key)} · ${t('move')} ${Math.floor(old.moves.length / 2) + 1}`, resume, true),
+      choice('versus', 'playAi', t('aiSub'), () => show(aiMenu), !old),
+      choice('link', 'playOnline', t('onlineSub'), () => show(onlineMenu)),
+      choice('film', 'manual', t('manualSub'), startTour),
+    ].filter((x) => x !== null)
+    panel.classList.add('home')
     sheet(
       h('p', { class: 'mark' }, 'Hex', h('i', {}, 'odus')),
       h('p', { class: 'lead' }, t('tagline')),
-      h('div', { class: 'stack' }, btn('playAi', () => show(aiMenu), true), btn('playOnline', () => show(onlineMenu))),
-      h('div', { class: 'links' }, link('guide', () => startGuide()), link('settings', () => show(settings)), installEvent && link('install', install), h('a', { class: 'link', href: './impressum.html' }, t('imprint')), h('a', { class: 'link', href: './datenschutz.html' }, t('privacy'))),
-    ),
-  )
+      h('div', { class: 'stack' }, ...choices),
+      h('div', { class: 'links' }, link('settings', () => show(settings)), installEvent && link('install', install), h('a', { class: 'link', href: './impressum.html' }, t('imprint')), h('a', { class: 'link', href: './datenschutz.html' }, t('privacy'))),
+    )
+  })
 }
 
 function aiMenu(): void {
@@ -183,8 +208,9 @@ function labels(): void {
   undoBtn = tool('undo', 'undo', () => match?.undo())
   soundBtn = tool(S.muted ? 'mute' : 'sound', S.muted ? 'soundOff' : 'sound', mute)
   const quit = () => {
-    if (!match || match.end || match.mode.kind === 'guide' || !match.game.moves.length) return home()
-    say(t(match.mode.kind === 'online' ? 'leaveSure' : 'resignSure'), 0, { k: 'yes', fn: home }, { k: 'no', fn: () => {} })
+    // a game against the computer waits in the menu
+    if (!match || match.end || match.mode.kind !== 'online' || !match.game.moves.length) return home()
+    say(t('leaveSure'), 0, { k: 'yes', fn: home }, { k: 'no', fn: () => {} })
   }
   tools.replaceChildren(tool('menu', 'menu', quit), undoBtn, tool('camera', 'camera', () => stage.rig.reset()), soundBtn)
 }
@@ -204,7 +230,7 @@ function plate(): void {
     el.querySelector('small')!.textContent = who === 'foe' && foeAway ? t('offline') : turn ? t(who === 'me' ? 'yourTurn' : 'thinks') : ''
     const dot = el.querySelector('.dot')!
     dot.classList.toggle('off', who === 'foe' && foeAway)
-    dot.classList.toggle('on', who === 'me' && match.auto)
+    dot.classList.toggle('on', who === 'me' && (match.auto || match.hinting))
     // the pips count what this side has pushed over
     const taken = g.lost[color === BLACK ? WHITE : BLACK]
     el.querySelectorAll('.pip').forEach((p, i) => p.classList.toggle('full', i < taken))
@@ -220,7 +246,17 @@ onLongPress(plates.me, () => {
   plate()
 })
 
+onTaps(plates.me, () => {
+  if (!match || match.end || match.mode.kind === 'guide') return
+  hinting = !match.hinting
+  match.setHint(hinting)
+  navigator.vibrate?.(hinting ? [20] : [12, 50, 12])
+  plate()
+})
+
 function leaveMatch(): void {
+  tour?.close()
+  tour = null
   match?.dispose()
   match = null
   foeAway = false
@@ -232,20 +268,49 @@ function leaveMatch(): void {
   hud.hidden = true
   hud.className = ''
   coach.hidden = true
-  if (!stage.rig.menu) {
+  if (!stage.rig.menu || !attracting) {
     stage.rig.menu = true
-    stage.showcase()
+    stage.sound = null
+    attracting = true
+    attract.start()
   }
   layout()
 }
 
+let attracting = false
+/** The board belongs to a game or to the instructions now. */
+function takeBoard(): void {
+  attracting = false
+  attract.stop()
+  stage.sound = sound
+  tour?.close()
+  tour = null
+}
+function startTour(): void {
+  leaveMatch()
+  takeBoard()
+  hide()
+  tour = new Tour(stage, $('tour'), {
+    home,
+    practise: () => startGuide(),
+    play: () => {
+      set('level', 1)
+      startAi()
+    },
+    tap: () => (sound.unlock(), sound.tap()),
+    layout,
+  })
+}
+
 function enter(mode: Mode, me: Color, layoutName: typeof S.layout, ev: Partial<MatchEvents>, start?: Match['game']): Match {
   match?.dispose()
+  takeBoard()
   const m = (match = new Match(stage, mode, me, layoutName, { update: () => plate(), end: ended, send: () => true, select: () => sound.select(), ...ev }, start))
   stage.rig.menu = false
   hud.hidden = false
   hud.className = mode.kind === 'guide' ? 'guide' : ''
   hide()
+  if (hinting && mode.kind !== 'guide') m.setHint(true)
   plate()
   return m
 }
@@ -254,7 +319,29 @@ function startAi(): void {
   const me = S.stone === 'random' ? (Math.random() < 0.5 ? BLACK : WHITE) : S.stone === 'black' ? BLACK : WHITE
   names = { me: S.name || t('you'), foe: t(`l${S.level}` as Key) }
   foeAway = false
-  enter({ kind: 'ai', level: S.level as Level }, me, S.layout, {}).begin()
+  playAi(S.level as Level, me, S.layout)
+}
+function playAi(level: Level, me: Color, layoutName: typeof S.layout, start?: Match['game']): void {
+  const m = enter({ kind: 'ai', level }, me, layoutName, {
+    update: () => {
+      plate()
+      if (match === m) keepGame(m.end || m.game.result ? null : { level, me, layout: layoutName, moves: [...m.game.moves] })
+    },
+  }, start)
+  keepGame(null)
+  if (start) keepGame({ level, me, layout: layoutName, moves: [...start.moves] })
+  m.begin()
+}
+function resume(): void {
+  const g = savedGame()
+  const start = g && replay(g.layout, g.moves)
+  if (!g || !start || start.result) {
+    keepGame(null)
+    return home()
+  }
+  names = { me: S.name || t('you'), foe: t(`l${g.level}` as Key) }
+  foeAway = false
+  playAi(g.level, g.me, g.layout, start)
 }
 
 const WHY: Record<End['reason'], [Key, Key]> = { goal: ['winGoal', 'loseGoal'], resign: ['resignWin', 'resignLose'], away: ['awayWin', 'awayLose'], repetition: ['repetition', 'repetition'], quiet: ['quiet', 'quiet'] }
@@ -578,6 +665,12 @@ const deg = Math.PI / 180
 const GO: Record<string, number> = { KeyE: 60, KeyD: 0, KeyC: -60, KeyZ: -120, KeyA: 180, KeyQ: 120 }
 const ARROW: Record<string, number> = { ArrowRight: 0, ArrowLeft: 180, ArrowUp: 65, ArrowDown: -115 }
 addEventListener('keydown', (e) => {
+  if (tour && !e.metaKey && !e.ctrlKey && !e.altKey) {
+    if (e.code === 'ArrowRight') tour.step(1)
+    else if (e.code === 'ArrowLeft') tour.step(-1)
+    else if (e.code === 'Escape') home()
+    return
+  }
   if (e.metaKey || e.ctrlKey || e.altKey || !panel.hidden || !match || (e.target instanceof HTMLElement && e.target.closest('button, input, a'))) return
   if (e.code in ARROW) match.key({ cursor: ARROW[e.code]! * deg })
   else if (e.code in GO) match.key({ go: stage.directionAt(GO[e.code]! * deg) })
@@ -622,7 +715,6 @@ addEventListener('online', () => conn?.check())
 document.addEventListener('visibilitychange', () => document.visibilityState === 'visible' && conn?.check())
 
 labels()
-stage.showcase()
 const params = new URLSearchParams(location.search)
 const room = params.get('room')?.toUpperCase()
 let held: string | null = null
@@ -643,4 +735,4 @@ stage.onFrame = () => {
   stage.onFrame = null
 }
 // for the browser tests and the picture tools
-Object.assign(window, { __hexodus: { stage, match: () => match, conn: () => conn, sound, net: (t: 'resign') => conn?.send({ t }) } })
+Object.assign(window, { __hexodus: { stage, match: () => match, conn: () => conn, sound, attract, tour: () => tour, net: (t: 'resign') => conn?.send({ t }) } })

@@ -33,6 +33,31 @@ export function onLongPress(el: HTMLElement, fire: () => void, ms = HOLD_MS): vo
   el.addEventListener('contextmenu', (e) => e.preventDefault())
 }
 
+/** This many quick taps on the own name plate: the best move is shown (or no longer). */
+export const TAPS = 5
+/** Longest pause between two of them, and longest single touch. */
+const GAP_MS = 550
+
+export function onTaps(el: HTMLElement, fire: () => void, n = TAPS): void {
+  let count = 0
+  let last = -Infinity
+  let down = 0
+  el.addEventListener('pointerdown', (e) => {
+    if (e.button === 0) down = e.timeStamp
+  })
+  el.addEventListener('pointerup', (e) => {
+    if (e.button !== 0 || e.timeStamp - down > GAP_MS) {
+      count = 0
+      return
+    }
+    count = e.timeStamp - last < GAP_MS ? count + 1 : 1
+    last = e.timeStamp
+    if (count < n) return
+    count = 0
+    fire()
+  })
+}
+
 /** How long a person would take for this move: mostly 2–4 s, now and then up to 7, quicker when a marble falls. */
 export function humanDelay(random: () => number, captures: boolean): number {
   const base = 2000 + 2200 * random()

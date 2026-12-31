@@ -1,8 +1,10 @@
-import { describe, expect, it } from 'vitest'
-import { applyMove, BLACK, cellAt, CELLS, legalMoves, newGame, WHITE } from '../shared/game/index.ts'
+import { describe, expect, it, vi } from 'vitest'
+import { applyMove, BLACK, cellAt, CELLS, legalMoves, newGame, replay, WHITE } from '../shared/game/index.ts'
 import { dragLine, optionAt, options, tap } from '../client/src/select.ts'
 import { lessons } from '../client/src/guide.ts'
-import { humanDelay } from '../client/src/cheat.ts'
+import { humanDelay, onTaps } from '../client/src/cheat.ts'
+import { DEMO } from '../client/src/demo.ts'
+import { keepGame, savedGame } from '../client/src/store.ts'
 import { X, Z } from '../client/src/render/coords.ts'
 
 const c = (q: number, r: number) => cellAt(q, r)
@@ -66,5 +68,48 @@ describe('autopilot', () => {
     expect(Math.min(...d)).toBeGreaterThanOrEqual(1700)
     expect(Math.max(...d)).toBeLessThanOrEqual(7000)
     expect(new Set(d.map((x) => Math.round(x / 500))).size).toBeGreaterThan(6)
+  })
+})
+
+describe('recorded game behind the menu', () => {
+  it('is a legal game with a winner', () => {
+    expect(replay('daisy', DEMO)?.result?.reason).toBe('goal')
+  })
+})
+describe('unfinished game', () => {
+  const box = new Map<string, string>()
+  vi.stubGlobal('localStorage', { getItem: (k: string) => box.get(k) ?? null, setItem: (k: string, v: string) => box.set(k, v), removeItem: (k: string) => box.delete(k) })
+  it('comes back as it was left, and nonsense is ignored', () => {
+    keepGame({ level: 3, me: 2, layout: 'classic', moves: [1, 2] })
+    expect(savedGame()).toEqual({ level: 3, me: 2, layout: 'classic', moves: [1, 2] })
+    for (const bad of ['{', '{}', '{"level":9,"me":1,"layout":"daisy","moves":[1]}', '{"level":1,"me":1,"layout":"daisy","moves":[]}']) {
+      box.set('hexodus-game', bad)
+      expect(savedGame()).toBeNull()
+    }
+    keepGame(null)
+    expect(savedGame()).toBeNull()
+  })
+})
+describe('quick taps', () => {
+  const setup = () => {
+    const on: Record<string, (e: unknown) => void> = {}
+    let fired = 0
+    onTaps({ addEventListener: (k: string, f: never) => (on[k] = f) } as unknown as HTMLElement, () => fired++)
+    return { tap: (t: number, long = 50) => (on.pointerdown!({ button: 0, timeStamp: t }), on.pointerup!({ button: 0, timeStamp: t + long })), get fired() { return fired } }
+  }
+  it('five in a row fire once, slow ones and a long press do not', () => {
+    const a = setup()
+    for (let i = 0; i < 9; i++) a.tap(i * 200)
+    expect(a.fired).toBe(1)
+    a.tap(9 * 200)
+    expect(a.fired).toBe(2)
+    const b = setup()
+    for (let i = 0; i < 9; i++) b.tap(i * 900)
+    expect(b.fired).toBe(0)
+    const c = setup()
+    for (let i = 0; i < 4; i++) c.tap(i * 200)
+    c.tap(800, 1600)
+    c.tap(2500)
+    expect(c.fired).toBe(0)
   })
 })

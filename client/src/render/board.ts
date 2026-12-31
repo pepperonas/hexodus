@@ -185,6 +185,13 @@ export function makeBoard(): Board {
           em += tint(heat(0.36 + 0.3 * h)) * line * 0.6 * uFire * smoothstep(5.2, 4.7, length(p));
           totalEmissiveRadiance += em * mix(1.0, gAo, 0.35);
         }`)
+      // the mirror images of lamp and light panels would turn the plate grey as soon as somebody turns the board
+      .replace('#include <lights_fragment_end>', /* glsl */ `#include <lights_fragment_end>
+        reflectedLight.directSpecular /= 1.0 + 14.0 * reflectedLight.directSpecular;
+        clearcoatSpecularDirect /= 1.0 + 6.0 * clearcoatSpecularDirect;
+        float plate = 1.0 - gBowl;
+        reflectedLight.indirectSpecular /= 1.0 + plate * 24.0 * reflectedLight.indirectSpecular;
+        clearcoatSpecularIndirect /= 1.0 + plate * 24.0 * clearcoatSpecularIndirect;`)
       .replace('#include <aomap_fragment>', /* glsl */ `#include <aomap_fragment>
         reflectedLight.indirectDiffuse *= gAo;
         reflectedLight.indirectSpecular *= gAo * gAo;
@@ -222,8 +229,6 @@ export function makeBoard(): Board {
   const sideMesh = new THREE.Mesh(side, new THREE.MeshPhysicalMaterial({ fog: false, color: 0x0a090c, roughness: 0.22, clearcoat: 1, clearcoatRoughness: 0.05 }))
   group.add(sideMesh)
 
-  group.add(makeShard())
-
   let nextWave = 0
   return {
     group,
@@ -234,51 +239,4 @@ export function makeBoard(): Board {
       nextWave = (nextWave + 1) % 4
     },
   }
-}
-
-/** The raw rock under the plate: a broken shard, faceted, with fire in its cracks. */
-function makeShard(): THREE.Mesh {
-  let s = 77
-  const rnd = () => ((s = (Math.imul(s, 1103515245) + 12345) & 0x7fffffff) / 0x7fffffff)
-  const RAYS = 42
-  const levels = [0, -0.5, -1.2, -2.1, -3.2, -4.4, -5.6]
-  const widths = [0.985, 0.95, 0.83, 0.64, 0.42, 0.2, 0.03]
-  const pts = levels.map((y, i) => Array.from({ length: RAYS }, (_, k) => {
-    const th = (k / RAYS) * Math.PI * 2
-    const rough = i === 0 ? 0 : 0.2 * Math.min(1, i / 2)
-    const d = edgeAt(th) * widths[i]! * (1 + (rnd() - 0.5) * rough * 2)
-    return new THREE.Vector3(Math.cos(th) * d, -0.56 + y + (i === 0 ? 0 : (rnd() - 0.5) * 0.55), Math.sin(th) * d)
-  }))
-  const p: number[] = []
-  const tri = (a: THREE.Vector3, b: THREE.Vector3, c: THREE.Vector3) => p.push(...a.toArray(), ...b.toArray(), ...c.toArray())
-  for (let i = 0; i < pts.length - 1; i++) for (let k = 0; k < RAYS; k++) {
-    const k2 = (k + 1) % RAYS
-    const [a, b, c, d] = [pts[i]![k]!, pts[i]![k2]!, pts[i + 1]![k]!, pts[i + 1]![k2]!]
-    if ((i + k) % 2) {
-      tri(a, b, c)
-      tri(b, d, c)
-    } else {
-      tri(a, b, d)
-      tri(a, d, c)
-    }
-  }
-  const g = new THREE.BufferGeometry()
-  g.setAttribute('position', new THREE.Float32BufferAttribute(p, 3))
-  g.computeVertexNormals()
-  const m = new THREE.MeshStandardMaterial({ color: 0x17120f, roughness: 0.62, metalness: 0.05, flatShading: true })
-  m.onBeforeCompile = (sh) => {
-    Object.assign(sh.uniforms, shared)
-    sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vP;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvP = position;')
-    sh.fragmentShader = sh.fragmentShader
-      .replace('#include <common>', `#include <common>\nuniform float uTime, uFire; uniform sampler2D uNoise; varying vec3 vP;\n${HEAT}\n${COLD}`)
-      .replace('#include <emissivemap_fragment>', /* glsl */ `#include <emissivemap_fragment>
-        float a = atan(vP.z, vP.x);
-        vec4 n = texture2D(uNoise, vec2(a * 0.35, vP.y * 0.14));
-        float crack = 1.0 - smoothstep(0.0, 0.045, abs(n.r - 0.5 + (n.b - 0.5) * 0.35));
-        float hot = smoothstep(0.35, 0.8, texture2D(uNoise, vec2(a * 0.16, vP.y * 0.08 - uTime * 0.012)).g);
-        totalEmissiveRadiance += tint(heat(0.72 * hot + 0.15) * crack * uFire);
-        // the glow of the lava below
-        totalEmissiveRadiance += tint(vec3(0.5, 0.12, 0.02)) * smoothstep(-0.6, -5.5, vP.y) * 0.16 * uFire;`)
-  }
-  return new THREE.Mesh(g, m)
 }

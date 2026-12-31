@@ -7,12 +7,14 @@ Abalone-style marble game (never use that trademark in the UI, meta tags or imag
 - `shared/game` rules: 61 cells, a move is one integer (`moves.ts` explains the encoding), a game is `layout + moves`. Used by client, AI and server.
 - `shared/ai` alpha-beta search (`search.ts`), levels (`levels.ts`). `MASTER` is the autopilot.
 - `shared/net` protocol, `server/` static files + `/ws` rooms in memory. No database, no accounts, no analytics (the privacy page says so).
-- `client/src/match.ts` one game: input, turns, animation queue. `main.ts` panels, online, pointer. `select.ts` pure selection logic. `cheat.ts` the hidden long press.
-- `client/src/render` `stage.ts` (scene, animations, picking), `board.ts` (plate shader), `abyss.ts` (lava, columns, sparks), `marbles.ts`, `camera.ts`, `quality.ts`.
+- `client/src/match.ts` one game: input, turns, animation queue. `main.ts` panels, online, pointer. `select.ts` pure selection logic. `cheat.ts` the hidden gestures (long press = autopilot, five taps = best move shown). `tour.ts` the instructions: `Script` = what a film can do, `chapters` = the films. `attract.ts` + `demo.ts` the game behind the menu. `guide.ts` the four exercises.
+- `client/src/render` `stage.ts` (scene, animations, picking), `board.ts` (plate shader), `abyss.ts` (puts together `lava.ts` = GPU simulation and surface, `rocks.ts` = shore, columns, hanging rock, `fx.ts` = drops and smoke; sparks), `marbles.ts`, `camera.ts`, `quality.ts`.
 
 ## Rules for changes
 
-- **The autopilot stays invisible**: no word in UI texts, help or protocol, no extra field in a message (`tests/server.test.ts`, e2e `cheat`). It is documented in the README only.
+- **Autopilot and move hint stay invisible**: no word in UI texts, help or protocol, no extra field in a message (`tests/server.test.ts`, e2e `cheat`, `hint`). They are documented in the README only.
+- `takeBoard()` in `main.ts` ends menu game and instructions before anybody else uses the stage; the picture tools must call `__hexodus.attract.stop()`.
+- Lava simulation: r temperature, g height, b speed, a distance to the nearest rift; the shore map keeps glow out from between columns. Rocks read its mipmaps for their light.
 - Client and server must come from the same tree (`tools/build-id.ts`); a page of another build is told to reload.
 - CSP: `style-src 'self'`, no inline styles in HTML; set styles through the CSSOM. `server/csp.ts` and `deploy/hexodus.celox.io.conf` carry the same string (tested).
 - Changing search weights or levels: re-measure with `npm run arena`. The current centre values beat a steeper set with 78 %; still flatter ones came out even (48 %); `threat: 180` lost 40 of 40.

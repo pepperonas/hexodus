@@ -1,8 +1,11 @@
 import { chooseMove, MASTER, PLANS, Searcher, type Level } from '../../shared/ai/index.ts'
 import { applyMove, replay, type Game, type Layout } from '../../shared/game/index.ts'
 
+/** `hint`: the autopilot's eye, but quicker: somebody is waiting for the answer. */
+export type Asked = Level | 'master' | 'hint'
+const HINT = { depth: 30, ms: 1500 }
 export type AiRequest =
-  | { t: 'move'; id: number; layout: Layout; moves: number[]; level: Level | 'master' }
+  | { t: 'move'; id: number; layout: Layout; moves: number[]; level: Asked }
   /** Think about the position while the other side is to move; the results stay in the table. */
   | { t: 'ponder'; layout: Layout; moves: number[] }
   | { t: 'idle' }
@@ -26,7 +29,7 @@ self.onmessage = (e: MessageEvent<AiRequest>) => {
   const g = replay(m.layout, m.moves)
   if (!g || g.result) return
   if (m.t === 'move') {
-    const move = m.level === 'master' ? searcher('master').search(g, MASTER).move : chooseMove(searcher('bot'), g, PLANS[m.level], Math.random)
+    const move = m.level === 'master' || m.level === 'hint' ? searcher('master').search(g, m.level === 'hint' ? HINT : MASTER).move : chooseMove(searcher('bot'), g, PLANS[m.level], Math.random)
     postMessage({ id: m.id, move } satisfies AiReply)
     return
   }

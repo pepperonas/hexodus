@@ -25,8 +25,8 @@ interface Marble {
 }
 type Job = (dt: number) => boolean
 
-export type StageSound = { hit(strength: number, x: number): void; roll(x: number): void; drop(): void; splash(): void }
-export type Mark = { cell: number; kind: 'target' | 'push' | 'strike' | 'hover' | 'last' | 'select' | 'cursor' }
+export type StageSound = { hit(strength: number, x: number): void; roll(x: number): void; drop(): void; splash(): void; blurp(k: number, x: number): void }
+export type Mark = { cell: number; kind: 'target' | 'push' | 'strike' | 'hover' | 'last' | 'select' | 'cursor' | 'hint' | 'good' }
 
 const COLORS: Record<Mark['kind'], [number, number, number, number]> = {
   target: [1.0, 0.5, 0.12, 0.42],
@@ -36,6 +36,8 @@ const COLORS: Record<Mark['kind'], [number, number, number, number]> = {
   last: [0.55, 0.5, 0.48, 0.16],
   select: [1.0, 0.62, 0.25, 0.8],
   cursor: [0.75, 0.9, 1.0, 0.75],
+  hint: [0.4, 0.82, 0.95, 0.8],
+  good: [1.0, 0.72, 0.3, 0.95],
 }
 /** Caps single glaring pixels (a lamp mirrored in polished stone), which the glow would blow up into a cloud. */
 const Limit = {
@@ -106,6 +108,7 @@ export class Stage {
     this.abyss = makeAbyss()
     this.scene.add(this.abyss.group)
     // a slow line must not keep the menu waiting: the photographs may follow
+    this.abyss.onBlurp = (k, x) => this.sound?.blurp(k, x)
     void Promise.race([this.abyss.ready, new Promise((ok) => setTimeout(ok, 5000))]).then(() => (this.loaded = true))
 
     const key = (this.key = new THREE.SpotLight(0xffe6cc, 820, 60, 0.36, 0.7, 2))
@@ -226,6 +229,8 @@ export class Stage {
   /** Puts the marbles where the position says, at once. */
   setBoard(b: Uint8Array): void {
     this.jobs.clear()
+    this.falling = 1
+    this.land()
     this.tSlow = this.slowmo = 1
     this.fireTarget = 1
     this.coldTarget = 0
@@ -291,6 +296,66 @@ export class Stage {
         return t < 0.6
       })
     })
+  }
+
+  /** Marbles of one colour drop in, in the order of their cells (the instructions set up the board). */
+  deal(color: Color, gap = 0.09): void {
+    let i = 0
+    for (const m of [...this.marbles].sort((a, b) => a.cell - b.cell)) {
+      if (m.color !== color || m.cell >= CELLS) continue
+      m.mesh.visible = false
+      let t = -0.05 - i++ * gap
+      let landed = false
+      this.jobs.add((dt) => {
+        t += dt
+        if (t < 0) return true
+        m.mesh.visible = true
+        const y = 3.4 - 13 * t * t
+        if (!landed && y > REST_Y) {
+          m.mesh.position.y = y
+          return true
+        }
+        if (!landed) {
+          landed = true
+          t = 0
+          this.sound?.hit(0.3, X[m.cell]! / 5)
+          this.board.pulse(X[m.cell]!, Z[m.cell]!, 0.3)
+        }
+        m.mesh.position.y = REST_Y + Math.abs(Math.sin(t * 16)) * 0.16 * Math.exp(-t * 9)
+        return t < 0.6
+      })
+    }
+  }
+  hide(color: Color): void {
+    for (const m of this.marbles) if (m.color === color) m.mesh.visible = false
+  }
+  /** Marbles that try to move and cannot: they lean in, knock, and roll back. */
+  nudge(cells: readonly number[], dir: number): void {
+    const dx = VX[dir]!
+    const dz = VZ[dir]!
+    const axis = new THREE.Vector3(dz, 0, -dx)
+    const q = new THREE.Quaternion()
+    this.marbles.filter((m) => cells.includes(m.cell)).forEach((m) => {
+      let t = 0
+      let p0 = 0
+      let knocked = false
+      this.jobs.add((dt) => {
+        t += dt
+        const p = t < 0.75 ? 0.13 * Math.abs(Math.sin((t / 0.75) * Math.PI * 2)) : 0
+        m.mesh.position.x = X[m.cell]! + dx * p
+        m.mesh.position.z = Z[m.cell]! + dz * p
+        m.mesh.quaternion.premultiply(q.setFromAxisAngle(axis, (p - p0) / MARBLE_R))
+        p0 = p
+        if (!knocked && t > 0.16) {
+          knocked = true
+          if (m.cell === cells.at(-1)) this.sound?.hit(0.5, X[m.cell]! / 5)
+        }
+        return t < 0.75
+      })
+    })
+  }
+  wave(cell: number, strength = 1): void {
+    this.board.pulse(X[cell]!, Z[cell]!, strength)
   }
 
   /** Height of a rolling marble's centre: down in a bowl, up on the ridge between two. */
@@ -375,6 +440,7 @@ export class Stage {
     const q = new THREE.Quaternion()
     let tipping = 0
     if (!this.reduced) this.tSlow = 0.3
+    this.falling++
     let t = 0
     this.sound?.drop()
     this.jobs.add((dt) => {
@@ -393,29 +459,70 @@ export class Stage {
       if (reach > edge && reach < edge + MARBLE_R) p.y = Math.min(p.y, Math.sqrt(Math.max(0, MARBLE_R ** 2 - (reach - edge) ** 2)) + 0.01)
       m.mesh.quaternion.premultiply(q.setFromAxisAngle(axis, (v.length() * dt) / MARBLE_R * (p.y < -1 ? 0.35 : 1)))
       m.mesh.material.glow.value = Math.min(1.2, m.mesh.material.glow.value + dt * (p.y < -2 ? 0.9 : 0))
-      if (p.y < -1.6 && this.tSlow < 1) {
+      if (p.y < -1.2 && this.tSlow < 1) {
         this.tSlow = 1
-        this.rig.focus(null)
+        // the eye follows it down
+        this.rig.follow(p)
       }
-      if (p.y > LAVA_Y) return true
+      if (p.y > LAVA_Y + MARBLE_R * 0.4) return true
       this.abyss.splash(p.x, p.z)
       this.sound?.splash()
-      this.flash.position.set(p.x, LAVA_Y + 5, p.z)
-      this.flash.intensity = 900
+      this.flash.position.set(p.x, LAVA_Y + 3.5, p.z)
+      this.flash.intensity = 1100
       this.board.pulse(0, 0, 1.3)
-      if (!this.reduced) this.rig.shake = 0.8
+      if (!this.reduced) this.rig.shake = 0.9
+      this.drown(m, v)
+      return false
+    })
+  }
+
+  /** It dives, comes up once more, glows, and the melt closes over it. */
+  private drown(m: Marble, v: THREE.Vector3): void {
+    const p = m.mesh.position
+    const q = new THREE.Quaternion()
+    const ax = new THREE.Vector3(v.z, 0.3, -v.x).normalize()
+    let t = 0
+    let away = false
+    this.jobs.add((dt) => {
+      t += dt
+      const drift = 0.32 * Math.exp(-t * 1.2)
+      p.x += v.x * drift * dt
+      p.z += v.z * drift * dt
+      const sink = THREE.MathUtils.smootherstep(t, 1.3, 3.1)
+      p.y = LAVA_Y + 0.2 - 0.95 * Math.exp(-t * 2.1) * Math.cos(t * 4.6) * Math.min(1, t * 9) - sink * 1.15
+      m.mesh.quaternion.premultiply(q.setFromAxisAngle(ax, dt * (2.4 * Math.exp(-t * 1.1) + 0.25)))
+      m.mesh.material.glow.value = Math.min(1.6, 0.35 + t * 0.55)
+      this.abyss.simmer(p.x, p.z, 1 - sink)
+      if (t > 1.1 && !away) {
+        away = true
+        this.rig.focus(null)
+        this.land()
+      }
+      if (t < 3.1) return true
+      this.abyss.gulp(p.x, p.z)
+      this.sound?.blurp(0.8, p.x / 14)
       this.scene.remove(m.mesh)
       m.mesh.material.dispose()
       this.marbles = this.marbles.filter((x) => x !== m)
       return false
     })
   }
+  private falling = 0
+  private waiting: (() => void)[] = []
+  private land(): void {
+    this.falling = Math.max(0, this.falling - 1)
+    if (!this.falling) for (const f of this.waiting.splice(0)) f()
+  }
+  /** Resolves when no marble is on its way down any more. */
+  landed(): Promise<void> {
+    return this.falling ? new Promise((ok) => this.waiting.push(ok)) : Promise.resolve()
+  }
 
   // ---- marks ------------------------------------------------------------------------------------------------------
 
   setMarks(marks: readonly Mark[]): void {
     for (const f of this.fxTarget) f.w = 0
-    const rank = { last: 0, target: 1, select: 2, push: 3, hover: 4, strike: 5, cursor: 6 }
+    const rank = { last: 0, target: 1, select: 2, push: 3, hint: 2.5, good: 1, hover: 4, strike: 5, cursor: 6 }
     for (const m of [...marks].sort((a, b) => rank[a.kind] - rank[b.kind])) if (m.cell < CELLS) this.fxTarget[m.cell]!.set(...COLORS[m.kind])
   }
 
@@ -569,7 +676,7 @@ export class Stage {
     }
     this.scene.environmentIntensity = 1 - 0.45 * shared.uCold.value
     this.flash.intensity *= Math.exp(-real * 3.2)
-    this.abyss.update(dt)
+    this.abyss.update(dt, this.renderer)
     ;(this.scene.fog as THREE.FogExp2).density = 0.0215 * Math.min(1, 15 / this.rig.distance)
     this.rig.update(real, shared.uTime.value, innerWidth, innerHeight)
   }
