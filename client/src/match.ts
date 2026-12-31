@@ -6,7 +6,7 @@ import { humanDelay } from './cheat.ts'
 import type { Mark, Stage } from './render/stage.ts'
 import { dragLine, nearest, optionAt, options, tap, type Option } from './select.ts'
 
-export type Mode = { kind: 'ai'; level: Level } | { kind: 'online' } | { kind: 'guide' }
+export type Mode = { kind: 'ai'; level: Level } | { kind: 'local'; turning: boolean } | { kind: 'online' } | { kind: 'guide' }
 export interface MatchEvents {
   /** Turn, losses or players changed. */
   update(): void
@@ -36,6 +36,8 @@ export class Match {
   private planned: Game | null = null
   private planTimer: ReturnType<typeof setTimeout> | undefined
   private alive = true
+  /** The colour on the near side of the board. */
+  near: Color
   private readonly bot = new Ai()
   private readonly pilot = new Ai()
   /** The autopilot plays this side. Known to nobody but this page. */
@@ -48,14 +50,16 @@ export class Match {
   constructor(
     private readonly stage: Stage,
     readonly mode: Mode,
-    public me: Color,
+    /** The colour this page plays; with two players here the one that sits at the bottom at first. */
+    readonly seat: Color,
     layout: Layout,
     private readonly ev: MatchEvents,
     start?: Game,
   ) {
     this.game = start ?? newGame(layout)
     stage.setBoard(this.game.board)
-    stage.rig.side(me !== BLACK)
+    this.near = seat
+    stage.rig.side(seat !== BLACK)
     this.refresh()
   }
 
@@ -74,6 +78,10 @@ export class Match {
     this.stage.setSelected([])
   }
 
+  /** The colour that is played from here: with two players at one screen always the one to move. */
+  get me(): Color {
+    return this.mode.kind === 'local' ? this.game.turn : this.seat
+  }
   get myTurn(): boolean {
     return this.alive && !this.end && this.game.turn === this.me
   }
@@ -86,6 +94,10 @@ export class Match {
 
   private turn(): void {
     if (!this.alive) return
+    if (this.mode.kind === 'local' && this.mode.turning && !this.end && this.near !== this.me) {
+      this.near = this.me
+      this.stage.rig.face(this.near !== BLACK)
+    }
     this.ev.update()
     this.refresh()
     if (this.end || this.showing) return
@@ -190,7 +202,8 @@ export class Match {
     void this.queue.then(() => this.stage.landed()).then(() => new Promise((ok) => setTimeout(ok, 250))).then(() => {
       if (!this.alive) return
       this.stage.setMarks([])
-      this.stage.outcome(e.winner, e.winner === this.me)
+      // two players at one screen: somebody here has won
+      this.stage.outcome(e.winner, this.mode.kind === 'local' || e.winner === this.me)
       this.ev.end(e)
     })
   }
@@ -210,15 +223,16 @@ export class Match {
     else this.turn()
   }
 
-  /** Takes back to this player's previous turn (computer games only). */
+  /** Takes back to this player's previous turn; with two players here the last move. Never online. */
   get canUndo(): boolean {
+    if (this.mode.kind === 'local') return !this.end && this.game.moves.length > 0
     return this.mode.kind === 'ai' && !this.end && this.game.moves.length >= (this.game.turn === this.me ? 2 : 1) && this.game.moves.length > (this.me === BLACK ? 0 : 1)
   }
   undo(): void {
     if (!this.canUndo) return
     this.bot.cancel()
     this.pilot.cancel()
-    const back = this.game.turn === this.me ? 2 : 1
+    const back = this.mode.kind === 'ai' && this.game.turn === this.me ? 2 : 1
     this.game = replay(this.game.layout, this.game.moves.slice(0, -back))!
     this.last = []
     this.rebuild()

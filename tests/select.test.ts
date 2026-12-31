@@ -82,7 +82,9 @@ describe('unfinished game', () => {
   it('comes back as it was left, and nonsense is ignored', () => {
     keepGame({ level: 3, me: 2, layout: 'classic', moves: [1, 2] })
     expect(savedGame()).toEqual({ level: 3, me: 2, layout: 'classic', moves: [1, 2] })
-    for (const bad of ['{', '{}', '{"level":9,"me":1,"layout":"daisy","moves":[1]}', '{"level":1,"me":1,"layout":"daisy","moves":[]}']) {
+    keepGame({ duo: ['Ada', ''], layout: 'daisy', moves: [7] })
+    expect(savedGame()).toEqual({ duo: ['Ada', ''], layout: 'daisy', moves: [7] })
+    for (const bad of ['{"duo":["a"],"layout":"daisy","moves":[1]}', '{', '{}', '{"level":9,"me":1,"layout":"daisy","moves":[1]}', '{"level":1,"me":1,"layout":"daisy","moves":[]}']) {
       box.set('hexodus-game', bad)
       expect(savedGame()).toBeNull()
     }

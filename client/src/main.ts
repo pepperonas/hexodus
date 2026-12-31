@@ -1,4 +1,4 @@
-import { BLACK, replay, WHITE, type Color } from '../../shared/game/index.ts'
+import { BLACK, other, replay, WHITE, type Color } from '../../shared/game/index.ts'
 import { LEVELS, type Level } from '../../shared/ai/levels.ts'
 import { CODE_LENGTH, isCode, type End, type ServerMsg } from '../../shared/net/index.ts'
 import { Ai } from './ai.ts'
@@ -121,8 +121,9 @@ function home(): void {
   show(() => {
     const old = savedGame()
     const choices = [
-      old && choice('play', 'goOn', `${t(`l${old.level}` as Key)} · ${t('move')} ${Math.floor(old.moves.length / 2) + 1}`, resume, true),
+      old && choice('play', 'goOn', `${'duo' in old ? old.duo.every(Boolean) ? old.duo.join(' – ') : t('duel') : t(`l${old.level}` as Key)} · ${t('move')} ${Math.floor(old.moves.length / 2) + 1}`, resume, true),
       choice('versus', 'playAi', t('aiSub'), () => show(aiMenu), !old),
+      choice('duo', 'playLocal', t('localSub'), () => show(localMenu)),
       choice('link', 'playOnline', t('onlineSub'), () => show(onlineMenu)),
       choice('film', 'manual', t('manualSub'), startTour),
     ].filter((x) => x !== null)
@@ -153,6 +154,26 @@ function aiMenu(): void {
     seg('stone', [['black', t('black')], ['white', t('white')], ['random', t('random')]] as const, S.stone, (v) => set('stone', v)),
     seg('layout', [['daisy', t('daisy')], ['classic', t('classic')]] as const, S.layout, (v) => set('layout', v)),
     h('div', { class: 'stack' }, btn('start', startAi, true)),
+    h('div', { class: 'links' }, link('back', home)),
+  )
+}
+
+/** Two players at this screen. */
+function localMenu(): void {
+  const field = (i: 0 | 1, stone: 'black' | 'white') =>
+    h('div', { class: 'field' }, h('label', { for: `duo${i}` }, t(stone)), h('input', { id: `duo${i}`, type: 'text', maxLength: 16, autocomplete: 'off', placeholder: t('namePh'), value: S.duo[i], oninput: (e: Event) => {
+      const duo: typeof S.duo = [...S.duo]
+      duo[i] = (e.target as HTMLInputElement).value.trim()
+      set('duo', duo)
+    } }))
+  sheet(
+    h('h1', {}, t('playLocal')),
+    h('p', {}, t('blackFirst')),
+    field(0, 'black'),
+    field(1, 'white'),
+    seg('turning', [['still', t('still')], ['turns', t('turns')]] as const, S.turning ? 'turns' : 'still', (v) => set('turning', v === 'turns')),
+    seg('layout', [['daisy', t('daisy')], ['classic', t('classic')]] as const, S.layout, (v) => set('layout', v)),
+    h('div', { class: 'stack' }, btn('start', () => playLocal(S.duo, S.layout), true)),
     h('div', { class: 'links' }, link('back', home)),
   )
 }
@@ -216,46 +237,51 @@ function labels(): void {
   })
   soundBtn = tool(S.muted ? 'mute' : 'sound', S.muted ? 'soundOff' : 'sound', mute)
   const quit = () => {
-    // a game against the computer waits in the menu
+    // every game but one online waits in the menu
     if (!match || match.end || match.mode.kind !== 'online' || !match.game.moves.length) return home()
     say(t('leaveSure'), 0, { k: 'yes', fn: home }, { k: 'no', fn: () => {} })
   }
   tools.replaceChildren(tool('menu', 'menu', quit), undoBtn, tool('camera', 'camera', () => stage.rig.reset()), soundBtn)
 }
 
+const nameOf = (m: Match, c: Color): string => (c === m.seat ? names.me : names.foe)
+/** Neither helper makes sense where both players look at the same screen. */
+const alone = (m: Match): boolean => m.mode.kind === 'ai' || m.mode.kind === 'online'
 /** Redraws both name plates. Their elements stay: a finger may be resting on one. */
 function plate(): void {
   if (!match) return
   const g = match.game
   for (const who of ['me', 'foe'] as const) {
     const el = plates[who]
-    const color: Color = who === 'me' ? match.me : match.foe
+    const color: Color = who === 'me' ? match.near : other(match.near)
+    const name = nameOf(match, color)
+    const local = match.mode.kind === 'local'
     if (!el.firstChild) el.append(h('span', { class: 'stone' }), h('span', { class: 'who' }, h('i', { class: 'dot' }), h('b'), h('small')), h('span', { class: 'pips' }, ...Array.from({ length: 6 }, () => h('i', { class: 'pip' }))))
     const turn = !match.end && g.turn === color
     el.classList.toggle('turn', turn)
     el.querySelector('.stone')!.className = `stone ${color === BLACK ? 'black' : 'white'}`
-    el.querySelector('b')!.textContent = names[who]
-    el.querySelector('small')!.textContent = who === 'foe' && foeAway ? t('offline') : turn ? t(who === 'me' ? 'yourTurn' : 'thinks') : ''
+    el.querySelector('b')!.textContent = name
+    el.querySelector('small')!.textContent = who === 'foe' && foeAway ? t('offline') : turn ? t(who === 'me' || local ? 'yourTurn' : 'thinks') : ''
     const dot = el.querySelector('.dot')!
     dot.classList.toggle('off', who === 'foe' && foeAway)
     dot.classList.toggle('on', who === 'me' && (match.auto || match.hinting))
     // the pips count what this side has pushed over
     const taken = g.lost[color === BLACK ? WHITE : BLACK]
     el.querySelectorAll('.pip').forEach((p, i) => p.classList.toggle('full', i < taken))
-    el.setAttribute('aria-label', `${names[who]}: ${taken} / 6`)
+    el.setAttribute('aria-label', `${name}: ${taken} / 6`)
   }
-  undoBtn.hidden = match.mode.kind !== 'ai'
+  undoBtn.hidden = match.mode.kind !== 'ai' && match.mode.kind !== 'local'
   undoBtn.disabled = !match.canUndo
 }
 onLongPress(plates.me, () => {
-  if (!match || match.end || match.mode.kind === 'guide') return
+  if (!match || match.end || !alone(match)) return
   match.setAuto(!match.auto)
   navigator.vibrate?.(match.auto ? [35] : [20, 60, 20])
   plate()
 })
 
 onTaps(plates.me, () => {
-  if (!match || match.end || match.mode.kind === 'guide') return
+  if (!match || match.end || !alone(match)) return
   hinting = !match.hinting
   match.setHint(hinting)
   navigator.vibrate?.(hinting ? [20] : [12, 50, 12])
@@ -322,7 +348,7 @@ function enter(mode: Mode, me: Color, layoutName: typeof S.layout, ev: Partial<M
   hud.hidden = false
   hud.className = mode.kind === 'guide' ? 'guide' : ''
   hide()
-  if (hinting && mode.kind !== 'guide') m.setHint(true)
+  if (hinting && alone(m)) m.setHint(true)
   plate()
   return m
 }
@@ -344,6 +370,27 @@ function playAi(level: Level, me: Color, layoutName: typeof S.layout, start?: Ma
   if (start) keepGame({ level, me, layout: layoutName, moves: [...start.moves] })
   m.begin()
 }
+function playLocal(duo: typeof S.duo, layoutName: typeof S.layout, start?: Match['game']): void {
+  names = { me: duo[0] || t('black'), foe: duo[1] || t('white') }
+  foeAway = false
+  const keep = (g: Match['game']) => keepGame({ duo, layout: layoutName, moves: [...g.moves] })
+  const m = enter({ kind: 'local', turning: S.turning }, BLACK, layoutName, {
+    update: () => {
+      plate()
+      if (match !== m) return
+      if (m.end || m.game.result) keepGame(null)
+      else keep(m.game)
+    },
+  }, start)
+  if (start) keep(start)
+  else keepGame(null)
+  m.begin()
+}
+/** The same two again, with the colours swapped. */
+function localAgain(): void {
+  set('duo', [S.duo[1], S.duo[0]])
+  playLocal(S.duo, S.layout)
+}
 function resume(): void {
   const g = savedGame()
   const start = g && replay(g.layout, g.moves)
@@ -351,6 +398,7 @@ function resume(): void {
     keepGame(null)
     return home()
   }
+  if ('duo' in g) return playLocal(g.duo, g.layout, start)
   names = { me: S.name || t('you'), foe: t(`l${g.level}` as Key) }
   foeAway = false
   playAi(g.level, g.me, g.layout, start)
@@ -363,7 +411,8 @@ let iWant = false
 function ended(e: End): void {
   if (!match) return
   const m = match
-  const won = e.winner === m.me
+  const local = m.mode.kind === 'local'
+  const won = local ? e.winner !== null : e.winner === m.me
   sound.finale(e.winner === null ? null : won)
   sound.victory(e.winner)
   $('live').textContent = t(e.winner === null ? 'draw' : won ? 'win' : 'lose')
@@ -380,12 +429,12 @@ function ended(e: End): void {
               iWant = true
               current?.()
             }, true)
-      : btn('again', startAi, true)
+      : btn('again', local ? localAgain : startAi, true)
     sheet(
       h('div', { class: `end ${e.winner === null ? '' : won ? 'won' : 'lost'}` },
         h('h1', {}, t(e.winner === null ? 'draw' : won ? 'win' : 'lose')),
-        h('p', {}, t(WHY[e.reason][won || e.winner === null ? 0 : 1])),
-        h('p', { class: 'score' }, `${names.me} `, h('b', {}, String(m.game.lost[m.foe])), ' : ', h('b', {}, String(m.game.lost[m.me])), ` ${names.foe}`),
+        h('p', {}, local && e.winner !== null ? `${t('localWin')} ${nameOf(m, e.winner)}.` : t(WHY[e.reason][won || e.winner === null ? 0 : 1])),
+        h('p', { class: 'score' }, `${names.me} `, h('b', {}, String(m.game.lost[other(m.seat)])), ' : ', h('b', {}, String(m.game.lost[m.seat])), ` ${names.foe}`),
         online && theyWant && !iWant && !theyLeft && h('p', {}, t('rematchAsk')),
         h('div', { class: 'stack' }, again, btn('menu', home)),
         h('div', { class: 'links' }, link('look', () => {

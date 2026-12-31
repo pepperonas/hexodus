@@ -1,7 +1,7 @@
 export type Lang = 'de' | 'en'
 const de = {
   tagline: 'Schieb sechs Kugeln in den Abgrund.',
-  playAi: 'Gegen die KI', playOnline: 'Online mit Freund', settings: 'Einstellungen', back: 'Zurück', close: 'Schließen',
+  playAi: 'Gegen die KI', playOnline: 'Online mit Freund', playLocal: 'Zu zweit hier', localSub: 'Abwechselnd an einem Gerät', turning: 'Brett', still: 'Bleibt stehen', turns: 'Dreht sich mit', localWin: 'Sechs Kugeln im Abgrund. Das Brett gehört', duel: 'Zu zweit', settings: 'Einstellungen', back: 'Zurück', close: 'Schließen',
   level: 'Stärke der KI', start: 'Spiel starten', layout: 'Aufstellung', daisy: 'Blüten', classic: 'Klassisch', stone: 'Deine Kugeln',
   black: 'Onyx', white: 'Perle', random: 'Zufall', blackFirst: 'Onyx beginnt.',
   l1: 'Funke', l2: 'Glut', l3: 'Flamme', l4: 'Inferno', l5: 'Hexodus',
@@ -38,7 +38,7 @@ const de = {
 export type Key = keyof typeof de
 const en: Record<Key, string> = {
   tagline: 'Push six marbles into the abyss.',
-  playAi: 'Play the AI', playOnline: 'Play a friend online', settings: 'Settings', back: 'Back', close: 'Close',
+  playAi: 'Play the AI', playOnline: 'Play a friend online', playLocal: 'Two players here', localSub: 'Take turns on one device', turning: 'Board', still: 'Stays put', turns: 'Turns to each player', localWin: 'Six marbles in the abyss. The board belongs to', duel: 'Two players', settings: 'Settings', back: 'Back', close: 'Close',
   level: 'AI strength', start: 'Start game', layout: 'Layout', daisy: 'Daisies', classic: 'Classic', stone: 'Your marbles',
   black: 'Onyx', white: 'Pearl', random: 'Random', blackFirst: 'Onyx moves first.',
   l1: 'Spark', l2: 'Ember', l3: 'Flame', l4: 'Inferno', l5: 'Hexodus',

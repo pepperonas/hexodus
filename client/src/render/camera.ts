@@ -36,6 +36,11 @@ export class Rig {
     this.tZoom = 1
     if (now) this.yaw = this.tYaw
   }
+  /** Turns to this player's side and keeps tilt and closeness as they were chosen. */
+  face(white: boolean): void {
+    this.home = white ? Math.PI : 0
+    this.tYaw = this.nearest(this.home)
+  }
   private nearest(a: number): number {
     return a + Math.round((this.yaw - a) / (Math.PI * 2)) * Math.PI * 2
   }

@@ -8,10 +8,11 @@ Kugel-Duell auf einem sechseckigen Obsidianbrett über einem Lava-Abgrund. Wer z
 ## Was es kann
 
 - **Gegen die KI** in fünf Stufen: Funke, Glut, Flamme, Inferno, Hexodus. Sie läuft im Browser, auch offline.
+- **Zu zweit an einem Gerät:** abwechselnd ziehen, mit zwei Namen, auch offline. Das Brett bleibt stehen oder dreht sich zu dem, der dran ist. „Zug zurück“ nimmt den letzten Zug zurück, „Noch eine Partie“ tauscht die Farben.
 - **Online gegen einen Freund:** Link oder sechsstelligen Code schicken, kein Konto. Der Server prüft jeden Zug. Nach einem Abbruch oder Neuladen geht die Partie weiter; ist der Gegner drei Minuten weg, kann man den Sieg beanspruchen. Revanche mit Farbtausch.
 - **Zwei Aufstellungen:** Blüten (Turnierstandard) und klassisch.
 - **Anleitung** in acht kurzen Filmen auf dem echten Brett (Ziel, Aufstellung, Ziehen, Seitwärts, Schieben, was nicht geht, Steuerung, Tipps), danach vier Aufgaben zum Selbermachen.
-- **Weiterspielen:** Eine angefangene Partie gegen die KI wartet im Menü, auch nach dem Schließen der Seite.
+- **Weiterspielen:** Die zuletzt angefangene Partie gegen die KI oder zu zweit an einem Gerät wartet im Menü, auch nach dem Schließen der Seite.
 - **Stimmen des Abgrunds:** 350 deutsche, dämonisch vertonte Sprüche (100 je Farbe beim Sturz einer Kugel, 50 Begrüßungen je Stimme beim Start, je 25 Siegessprüche für Onyx und Perle). Onyx spricht männlich, Perle weiblich; gemischte Decks im Browser verhindern Wiederholungen, bis alle Sprüche durch sind.
 - Deutsch und Englisch, installierbar (PWA), Maus, Finger und Tastatur.
 
@@ -22,7 +23,7 @@ Kugel-Duell auf einem sechseckigen Obsidianbrett über einem Lava-Abgrund. Wer z
 | Kugeln wählen | antippen, oder über zwei bis drei Kugeln einer Reihe wischen |
 | Ziehen | leuchtendes Feld oder gegnerische Kugel antippen, oder die gewählten Kugeln in die Richtung ziehen |
 | Kamera | neben den Kugeln ziehen, Mausrad oder zwei Finger |
-| Tastatur | Pfeile + Enter wählen, `Q E D C Z A` (Lage auf der US-Tastatur) ziehen in die sechs Richtungen, `U` nimmt zurück (nur gegen die KI) |
+| Tastatur | Pfeile + Enter wählen, `Q E D C Z A` (Lage auf der US-Tastatur) ziehen in die sechs Richtungen, `U` nimmt zurück (nicht online) |
 
 ## Der Autopilot (geheim)
 
@@ -31,6 +32,7 @@ Kugel-Duell auf einem sechseckigen Obsidianbrett über einem Lava-Abgrund. Wer z
 - Rückmeldung nur bei dir: kurze Vibration (Android), und der grüne Punkt neben deinem Namen wird einen Hauch heller.
 - Er lässt sich je Zug etwa 2 bis 7 Sekunden Zeit und rechnet auch, während der Gegner überlegt.
 - Server und Gegner bekommen nur gewöhnliche Züge. Ein Test liest den Datenverkehr mit und prüft das.
+- Zu zweit an einem Gerät gibt es weder ihn noch die Zughilfe: Beide sähen es sofort.
 - Er steht nirgends im Spiel. Jeder, der die Geste kennt, kann ihn nutzen, auch der Gegner.
 - Das Spiel ist nicht gelöst: Er ist sehr stark, aber keine Garantie, vor allem nicht, wenn man ihn erst im Rückstand einschaltet.
 

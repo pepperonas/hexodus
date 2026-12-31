@@ -12,9 +12,12 @@ export interface Settings {
   level: Level
   layout: Layout
   stone: 'black' | 'white' | 'random'
+  /** Two players at one screen: their names (black, white), and whether the board turns to the one to move. */
+  duo: [string, string]
+  turning: boolean
 }
 const KEY = 'hexodus-settings'
-const base = (): Settings => ({ lang: guessLang(), quality: 'auto', volume: 0.7, muted: false, name: '', level: 2, layout: 'daisy', stone: 'black' })
+const base = (): Settings => ({ lang: guessLang(), quality: 'auto', volume: 0.7, muted: false, name: '', level: 2, layout: 'daisy', stone: 'black', duo: ['', ''], turning: false })
 
 export function load(): Settings {
   try {
@@ -31,13 +34,9 @@ export function save(s: Settings): void {
   }
 }
 
-/** An unfinished game against the computer: it survives leaving the page. */
-export interface Saved {
-  level: Level
-  me: 1 | 2
-  layout: Layout
-  moves: number[]
-}
+/** An unfinished game against the computer or between two players here: it survives leaving the page. */
+export type Saved = { layout: Layout; moves: number[] } & ({ level: Level; me: 1 | 2 } | { duo: [string, string] })
+const known = (g: Saved): boolean => ('duo' in g ? Array.isArray(g.duo) && g.duo.length === 2 && g.duo.every((n) => typeof n === 'string') : [1, 2, 3, 4, 5].includes(g.level) && (g.me === 1 || g.me === 2))
 const GAME = 'hexodus-game'
 export function keepGame(g: Saved | null): void {
   try {
@@ -50,7 +49,7 @@ export function keepGame(g: Saved | null): void {
 export function savedGame(): Saved | null {
   try {
     const g = JSON.parse(localStorage.getItem(GAME) ?? 'null') as Saved | null
-    return g && [1, 2, 3, 4, 5].includes(g.level) && (g.me === 1 || g.me === 2) && (g.layout === 'daisy' || g.layout === 'classic') && Array.isArray(g.moves) && g.moves.length > 0 ? g : null
+    return g && known(g) && (g.layout === 'daisy' || g.layout === 'classic') && Array.isArray(g.moves) && g.moves.length > 0 ? g : null
   } catch {
     return null
   }

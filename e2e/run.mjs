@@ -391,6 +391,50 @@ Object.assign(tests, {
     assert.deepEqual((await state(p)).moves, moves)
     await act(p)
   },
+  async local() {
+    const p = await open()
+    await p.click('text=Zu zweit hier')
+    await p.fill('#duo0', 'Ada')
+    await p.fill('#duo1', 'Bo')
+    await p.click('text=Dreht sich mit')
+    await p.click('text=Spiel starten')
+    const plate = (id) => p.locator(`${id} b`).textContent()
+    const yaw = () => p.evaluate(() => Math.abs(Math.cos(window.__hexodus.stage.rig.home) - 1) > 1)
+    await ready(p)
+    assert.equal(await plate('#me'), 'Ada')
+    // both sides are moved with presses on the board, and it turns to the one to move
+    for (let i = 0; i < 3; i++) {
+      assert.equal((await state(p)).turn, 1 + (i % 2))
+      assert.equal(await yaw(), i % 2 === 1)
+      assert.equal(await plate('#me'), i % 2 ? 'Bo' : 'Ada')
+      await act(p)
+      await ready(p)
+      await p.waitForTimeout(1200)
+    }
+    // the hidden helpers stay away
+    await hold(p, 1800)
+    assert.equal((await state(p)).auto, false)
+    // one move back, the other player's turn again
+    await p.click('[title="Zug zurück"]')
+    await ready(p)
+    let s = await state(p)
+    assert.deepEqual([s.n, s.turn], [2, 1])
+    // it waits in the menu, also after a reload
+    await p.click('[title="Menü"]')
+    await p.reload()
+    await p.click('text=Weiterspielen', { timeout: 40_000 })
+    await ready(p)
+    assert.deepEqual((await state(p)).moves, s.moves)
+    assert.equal(await plate('#me'), 'Ada')
+    // the end names the winner, the next game swaps the colours
+    await p.evaluate(() => window.__hexodus.match().finish({ winner: 2, reason: 'goal' }))
+    await p.locator('text=Das Brett gehört Bo.').waitFor()
+    await p.click('text=Noch eine Partie')
+    await ready(p)
+    assert.equal(await plate('#me'), 'Bo')
+    s = await state(p)
+    assert.deepEqual([s.n, s.turn], [0, 1])
+  },
   async twoTabs() {
     const { a, b } = await pair()
     const key = await a.evaluate(() => sessionStorage.getItem('hexodus-room'))
