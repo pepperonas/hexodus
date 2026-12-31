@@ -248,6 +248,28 @@ Object.assign(tests, {
     await act(p)
     await ready(p)
   },
+  // a falling marble takes the camera along; a tap brings the player back to the board, and the marble still goes down
+  async fall() {
+    const p = await open()
+    await p.click('text=Gegen die KI')
+    await p.click('text=Spiel starten')
+    await p.evaluate(() => {
+      const { stage } = window.__hexodus
+      const b = new Uint8Array(62)
+      b[33] = b[32] = 1
+      b[34] = 2
+      stage.setBoard(b)
+      window.fell = null
+      void stage.move({ own: [{ from: 32, to: 33 }, { from: 33, to: 34 }], pushed: [{ from: 34, to: 61 }], dir: 0, inline: true, captured: true }).then(() => (window.fell = stage.marbles.find((m) => m.cell === 61)?.mesh.position.y ?? -99))
+    })
+    await p.waitForFunction(() => window.__hexodus.stage.rig.shot.on && window.__hexodus.stage.slowmo < 0.5)
+    await p.mouse.click(500, 350)
+    await p.waitForFunction(() => window.fell !== null && !window.__hexodus.stage.rig.shot.on)
+    assert.ok((await p.evaluate(() => window.fell)) > -14, 'the board is back before the marble is down')
+    await p.waitForFunction(() => window.__hexodus.stage.marbles.length === 2, null, { timeout: 15_000 })
+    assert.equal(await p.evaluate(() => Math.round(window.__hexodus.stage.camera.fov)), 32)
+    assert.equal((await state(p)).n, 0, 'the tap was not a move')
+  },
   // the line drops while the autopilot is about to move: it must go on after the reconnect
   async cheatOffline() {
     const { black, white } = await pair()

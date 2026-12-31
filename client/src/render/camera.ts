@@ -17,6 +17,7 @@ export class Rig {
   menu = true
   private menuMix = 1
   shake = 0
+  private readonly eye = new THREE.Vector3()
   /** Extra closeness while a marble falls. */
   dolly = 0
   private tDolly = 0
@@ -61,6 +62,10 @@ export class Rig {
     this.tLook.copy(p ?? new THREE.Vector3()).multiplyScalar(p ? 0.35 : 0)
   }
 
+  /** A camera of its own for a great moment: where it stands and what it looks at; it takes over and gives back softly. */
+  readonly shot = { on: false, at: new THREE.Vector3(), look: new THREE.Vector3() }
+  private mix = 0
+
   /** Looks after something that falls: towards it and a step back, so that board and lake are both in the picture. */
   follow(p: THREE.Vector3): void {
     this.tDolly = -0.13
@@ -90,7 +95,7 @@ export class Rig {
     // the free area of the screen decides how far away the board must be
     const fw = Math.max(80, w - this.inset.left - this.inset.right)
     const fh = Math.max(80, h - this.inset.top - this.inset.bottom)
-    const tan = Math.tan(THREE.MathUtils.degToRad(this.camera.fov / 2))
+    const tan = Math.tan(THREE.MathUtils.degToRad(16))
     const pitch = THREE.MathUtils.lerp(this.pitch, 0.5 + Math.sin(time * 0.11) * 0.05, m)
     const needW = (5.35 * h) / (tan * fw)
     const needH = ((4.7 * Math.sin(pitch) + 0.9) * h) / (tan * fh)
@@ -105,6 +110,17 @@ export class Rig {
       this.look.z + Math.cos(this.yaw) * Math.cos(pitch) * this.distance,
     )
     c.lookAt(this.look.x, this.look.y - 0.1, this.look.z)
+    this.mix = Math.min(1, Math.max(0, this.mix + (this.shot.on ? dt / 0.85 : -dt / 1.25)))
+    let fov = 32
+    if (this.mix > 0) {
+      const e = THREE.MathUtils.smootherstep(this.mix, 0, 1)
+      this.eye.set(this.look.x, this.look.y - 0.1, this.look.z).lerp(this.shot.look, e)
+      c.position.lerp(this.shot.at, e)
+      c.lookAt(this.eye)
+      // a narrow window needs a wider lens to hold the same scene
+      fov = THREE.MathUtils.lerp(32, w < h ? 50 : 36, e)
+    }
+    if (c.fov !== fov) c.fov = fov
     if (s > 0.001) {
       c.position.x += Math.sin(time * 71) * s * 0.12
       c.position.y += Math.sin(time * 83 + 1) * s * 0.12

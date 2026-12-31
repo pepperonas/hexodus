@@ -5,6 +5,8 @@ import { COLD, HEAT, shared } from './glsl.ts'
 
 export interface MarbleMat extends THREE.MeshPhysicalMaterial {
   glow: { value: number }
+  /** How much melt clings to it, 0–1. */
+  coat: { value: number }
 }
 
 /** Onyx: black stone with fire in fine cracks. Pearl: milky glass, lit from inside. The veins make the rolling visible. */
@@ -16,13 +18,14 @@ export function marbleMaterial(color: Color): MarbleMat {
       : { fog: false, color: 0xf1e7d6, roughness: 0.24, clearcoat: 1, clearcoatRoughness: 0.03, iridescence: 0.8, iridescenceIOR: 1.45, envMapIntensity: 0.8 },
   ) as MarbleMat
   m.glow = { value: 0 }
+  m.coat = { value: 0 }
   m.customProgramCacheKey = () => (black ? 'onyx' : 'pearl')
   m.onBeforeCompile = (s) => {
-    Object.assign(s.uniforms, shared, { uGlow: m.glow })
+    Object.assign(s.uniforms, shared, { uGlow: m.glow, uCoat: m.coat })
     s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vP;').replace('#include <begin_vertex>', `#include <begin_vertex>\nvP = position / ${MARBLE_R.toFixed(3)};`)
     s.fragmentShader = s.fragmentShader
       .replace('#include <common>', /* glsl */ `#include <common>
-        uniform float uTime, uFire, uGlow; uniform sampler2D uNoise; varying vec3 vP;
+        uniform float uTime, uFire, uGlow, uCoat; uniform sampler2D uNoise; varying vec3 vP;
         ${HEAT}
         ${COLD}
         vec4 tri(vec3 p, float k) {
@@ -37,7 +40,10 @@ export function marbleMaterial(color: Color): MarbleMat {
           vec4 n = tri(vP, 0.13);
           float swirl = smoothstep(0.35, 0.65, tri(vP + n.rgb * 0.9, 0.16).g);
           diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.66, 0.4, 0.22), swirl * 0.55);
-          diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.98, 0.94, 0.88), smoothstep(0.55, 0.8, n.a) * 0.5);`)
+          diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.98, 0.94, 0.88), smoothstep(0.55, 0.8, n.a) * 0.5);
+          // fine honey veins, as in alabaster
+          float vein = 1.0 - smoothstep(0.0, 0.06, abs(n.r - 0.5 + (n.b - 0.5) * 0.45));
+          diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.56, 0.3, 0.14), vein * vein * 0.6);`)
       .replace('#include <emissivemap_fragment>', black
         ? /* glsl */ `#include <emissivemap_fragment>
           {
@@ -53,6 +59,22 @@ export function marbleMaterial(color: Color): MarbleMat {
             totalEmissiveRadiance += diffuseColor.rgb * vec3(0.09, 0.062, 0.042) * (0.35 + 0.65 * nv);
             totalEmissiveRadiance += (vec3(1.0, 0.62, 0.3) * pow(1.0 - nv, 2.5) * 1.5 + diffuseColor.rgb * 0.18) * uGlow;
           }`)
+  }
+  const inner = m.onBeforeCompile
+  m.onBeforeCompile = (s, r) => {
+    inner.call(m, s, r)
+    // melt runs down it and sets in patches
+    s.fragmentShader = s.fragmentShader.replace('#include <aomap_fragment>', /* glsl */ `#include <aomap_fragment>
+      if (uCoat > 0.0) {
+        vec4 a = tri(vP, 0.21), b = tri(vP + a.rgb * 0.4, 0.55);
+        float thick = a.r * 0.6 + b.g * 0.4 + uCoat * 0.75 - 0.72;
+        float film = smoothstep(0.0, 0.05, thick);
+        float crust = smoothstep(0.42, 0.56, b.r + (1.0 - uCoat) * 0.25) ;
+        vec3 melt = tint(heat(0.8 - crust * 0.42 + thick * 0.2)) + vec3(0.03, 0.026, 0.024) * crust;
+        reflectedLight.directDiffuse *= 1.0 - film; reflectedLight.indirectDiffuse *= 1.0 - film;
+        reflectedLight.directSpecular *= 1.0 - film * 0.8; reflectedLight.indirectSpecular *= 1.0 - film;
+        totalEmissiveRadiance = mix(totalEmissiveRadiance, melt, film);
+      }`)
   }
   return m
 }

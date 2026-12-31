@@ -11,6 +11,7 @@ import { makeBoard, type Board } from './board.ts'
 import { Rig } from './camera.ts'
 import { APOTHEM, BOWL_DEPTH, cellAtPoint, edgeAt, LAVA_Y, MARBLE_R, REST_Y, VX, VZ, X, Z } from './coords.ts'
 import type { GroundData } from './ground.ts'
+import { plunge, read } from './physics.ts'
 import { shared } from './glsl.ts'
 import { ghostMaterial, marbleGeometry, marbleMaterial, type MarbleMat } from './marbles.ts'
 import { AutoQuality, firstGuess, QUALITY, type Quality, type QualitySetting } from './quality.ts'
@@ -26,7 +27,7 @@ interface Marble {
 }
 type Job = (dt: number) => boolean
 
-export type StageSound = { hit(strength: number, x: number): void; roll(x: number): void; drop(): void; splash(): void; blurp(k: number, x: number): void }
+export type StageSound = { hit(strength: number, x: number): void; roll(x: number): void; tip(s: number, x: number): void; drop(s: number): void; splash(): void; blurp(k: number, x: number): void }
 export type Mark = { cell: number; kind: 'target' | 'push' | 'strike' | 'hover' | 'last' | 'select' | 'cursor' | 'hint' | 'good' }
 
 const COLORS: Record<Mark['kind'], [number, number, number, number]> = {
@@ -61,6 +62,9 @@ const Vignette = {
       gl_FragColor = c;
     }`,
 }
+
+/** Speed at which a pushed-off marble rolls towards the rim. */
+const ROLL = 1.2
 
 export class Stage {
   readonly renderer: THREE.WebGLRenderer
@@ -301,7 +305,9 @@ export class Stage {
 
   /** Puts the marbles where the position says, at once. */
   setBoard(b: Uint8Array): void {
+    this.sweep?.()
     this.jobs.clear()
+    shared.uFloat.value.z = 0
     this.falling = 1
     this.land()
     this.tSlow = this.slowmo = 1
@@ -436,7 +442,7 @@ export class Stage {
     return REST_Y + (BOWL_DEPTH + 0.0) * Math.sin(Math.PI * p) ** 2 * 0.92
   }
 
-  /** Plays a move; resolves when the board is at rest again (a falling marble may still be on its way). */
+  /** Plays a move; resolves when the board is at rest again and, after a capture, the camera is back. */
   move(e: Effect): Promise<void> {
     const at = new Map(this.marbles.map((m) => [m.cell, m]))
     const steps = [...e.own, ...e.pushed].map((s) => ({ ...s, m: at.get(s.from)! })).filter((s) => s.m)
@@ -487,13 +493,14 @@ export class Stage {
           const u = Math.min(1, t / T)
           // a push starts hard and is braked by the bowl; a plain move starts softly
           const p = foe ? 1 - (1 - u) ** 2.4 : u * u * (3 - 2 * u)
+          // where the push has slowed to a roll, physics takes over with exactly this speed
+          const v = (2.4 * (1 - u) ** 1.4) / T
           const d = p - p0
           p0 = p
           m.mesh.position.set(x0 + dx * p, falls ? REST_Y + BOWL_DEPTH * Math.min(1, p * 2) : Stage.ride(p) + m.lift * (1 - p), z0 + dz * p)
           m.mesh.quaternion.premultiply(q.setFromAxisAngle(axis, d / MARBLE_R))
-          if (falls && u >= 0.55) {
-            this.fall(m, new THREE.Vector3(dx, 0, dz), axis)
-            finish()
+          if (falls && v <= ROLL) {
+            this.fall(m, { x: dx, z: dz }, v, finish)
             return false
           }
           if (u < 1) return true
@@ -507,71 +514,118 @@ export class Stage {
     })
   }
 
-  /** Over the edge: rolls on, tips, and falls into the lava. */
-  private fall(m: Marble, dir: THREE.Vector3, axis: THREE.Vector3): void {
-    const v = dir.clone().multiplyScalar(1.7)
-    const q = new THREE.Quaternion()
-    let tipping = 0
-    if (!this.reduced) this.tSlow = 0.3
-    this.falling++
-    let t = 0
-    this.sound?.drop()
-    this.jobs.add((dt) => {
-      t += dt
-      const p = m.mesh.position
-      const reach = Math.hypot(p.x, p.z)
-      const edge = edgeAt(Math.atan2(p.z, p.x), APOTHEM) + 0.07
-      if (reach > edge) {
-        // the corner of the plate pushes it out while gravity takes it
-        tipping += dt
-        v.y -= 9.8 * dt * Math.min(1, 0.45 + tipping * 5)
-        v.x *= 1 - 0.5 * dt
-        v.z *= 1 - 0.5 * dt
-      }
-      p.addScaledVector(v, dt)
-      if (reach > edge && reach < edge + MARBLE_R) p.y = Math.min(p.y, Math.sqrt(Math.max(0, MARBLE_R ** 2 - (reach - edge) ** 2)) + 0.01)
-      m.mesh.quaternion.premultiply(q.setFromAxisAngle(axis, (v.length() * dt) / MARBLE_R * (p.y < -1 ? 0.35 : 1)))
-      m.mesh.material.glow.value = Math.min(1.2, m.mesh.material.glow.value + dt * (p.y < -2 ? 0.9 : 0))
-      if (p.y < -1.2 && this.tSlow < 1) {
-        this.tSlow = 1
-        // the eye follows it down
-        this.rig.follow(p)
-      }
-      if (p.y > LAVA_Y + MARBLE_R * 0.4) return true
-      this.abyss.splash(p.x, p.z)
-      this.sound?.splash()
-      this.flash.position.set(p.x, LAVA_Y + 3.5, p.z)
-      this.flash.intensity = 1100
-      this.board.pulse(0, 0, 1.3)
-      if (!this.reduced) this.rig.shake = 0.9
-      this.drown(m, v)
-      return false
-    })
-  }
-
-  /** It dives, comes up once more, glows, and the melt closes over it. */
-  private drown(m: Marble, v: THREE.Vector3): void {
+  /**
+   * Over the edge. The path is known from the start (physics.ts); this plays it: time runs slowly while the marble tips
+   * and while the lake bursts, the camera watches from the side, falls with it and stays for what comes out of the melt.
+   * `done` when the board has the player's attention again.
+   */
+  private fall(m: Marble, dir: { x: number; z: number }, speed: number, done: () => void): void {
     const p = m.mesh.position
-    const q = new THREE.Quaternion()
-    const ax = new THREE.Vector3(v.z, 0.3, -v.x).normalize()
+    const track = plunge(p.x, p.z, dir.x * speed, dir.z * speed)
+    const start = m.mesh.quaternion.clone()
+    const turn = new THREE.Quaternion()
+    const now: number[] = []
+    const hit: number[] = []
+    read(track, track.pos, 3, track.strikes, hit)
+    const [hx, , hz] = hit as [number, number, number]
+    this.abyss.attend(hx, hz)
+    this.falling++
+    this.sweep?.()
+    const grand = !this.reduced && !this.rig.menu
+    const { out, tips, leaves, strikes } = track
+    // beside the rim, on the side the camera is on anyway
+    const eye = this.camera.position
+    const side = (eye.x - p.x) * -out.z + (eye.z - p.z) * out.x < 0 ? -1 : 1
+    const tx = -out.z * side
+    const tz = out.x * side
+    const narrow = innerWidth < innerHeight ? 1.25 : 1
+    const shot = this.rig.shot
+    const at = new THREE.Vector3()
+    const look = new THREE.Vector3()
+    let over = false
+    const end = () => {
+      if (over) return
+      over = true
+      this.sweep = null
+      shot.on = false
+      this.tSlow = 1
+      this.rig.focus(null)
+      this.land()
+      done()
+    }
+    this.sweep = end
+    const S = THREE.MathUtils.smoothstep
+    const pace = (t: number): number => {
+      if (!grand) return this.reduced ? 1 : t < leaves + 0.1 ? 0.45 : 1
+      const tip = 1 - 0.8 * S(t, tips - 0.06, tips + 0.05) * (1 - S(t, leaves + 0.02, leaves + 0.42))
+      const burst = 1 - 0.8 * S(t, strikes - 0.09, strikes - 0.01) * (1 - S(t, strikes + 0.26, strikes + 0.5))
+      const jet = 1 - 0.5 * S(t, strikes + 0.3, strikes + 0.5) * (1 - S(t, strikes + 0.9, strikes + 1.2))
+      return Math.min(tip, burst, jet)
+    }
+    if (grand) this.sound?.tip(Math.max(0.3, (leaves - tips) / 0.24), p.x / 5)
     let t = 0
-    let away = false
+    let state = 0
     this.jobs.add((dt) => {
       t += dt
-      const drift = 0.32 * Math.exp(-t * 1.2)
-      p.x += v.x * drift * dt
-      p.z += v.z * drift * dt
-      const sink = THREE.MathUtils.smootherstep(t, 1.3, 3.1)
-      p.y = LAVA_Y + 0.2 - 0.95 * Math.exp(-t * 2.1) * Math.cos(t * 4.6) * Math.min(1, t * 9) - sink * 1.15
-      m.mesh.quaternion.premultiply(q.setFromAxisAngle(ax, dt * (2.4 * Math.exp(-t * 1.1) + 0.25)))
-      m.mesh.material.glow.value = Math.min(1.6, 0.35 + t * 0.55)
-      this.abyss.simmer(p.x, p.z, 1 - sink)
-      if (t > 1.1 && !away) {
-        away = true
-        this.rig.focus(null)
-        this.land()
+      read(track, track.pos, 3, t, now)
+      p.set(now[0]!, now[1]!, now[2]!)
+      read(track, track.turn, 4, t, now)
+      m.mesh.quaternion.copy(start).premultiply(turn.set(now[0]!, now[1]!, now[2]!, now[3]!).normalize())
+      const glow = m.mesh.material.glow
+      const h = p.y - LAVA_Y
+      if (!over) this.tSlow = this.slowmo = pace(t)
+      if (state === 0 && t > leaves) {
+        state = 1
+        this.sound?.hit(0.16, p.x / 5)
+        this.sound?.drop(grand ? 1.95 : 1.5)
+        if (!this.reduced) this.abyss.crumbs(p.x - out.x * 0.33, 0, p.z - out.z * 0.33, out.x, out.z)
       }
-      if (t < 3.1) return true
+      if (state < 2) {
+        // the glow of the lake grows on it as it comes nearer
+        const near = 1 - S(h, 0.5, 9)
+        glow.value = near * near * 0.5
+        this.flash.position.set(p.x, LAVA_Y + 0.6, p.z)
+        this.flash.intensity = Math.max(this.flash.intensity, near * near * 60)
+      }
+      if (grand && !over) {
+        // from the rim …
+        const f = S(p.y, 0.1, -3.2)
+        const g = S(p.y, -4, LAVA_Y + 1)
+        const wide = THREE.MathUtils.lerp(3.5, 5.4, g) * narrow
+        const away = THREE.MathUtils.lerp(1.7, 1.5, g)
+        // … it falls behind at first, then catches up and settles just above the lake
+        const high = THREE.MathUtils.lerp(1.25, 3.3, f) * (1 - g) + 2.35 * narrow * g
+        const y = Math.max(p.y, LAVA_Y) + high
+        // it draws back a little from the heat, so that the whole crown is in the picture
+        const slowly = state >= 2 ? -1.1 * S(t, strikes, strikes + 0.4) : 0
+        at.set(p.x + tx * (wide - slowly) + out.x * (away + slowly), y, p.z + tz * (wide - slowly) + out.z * (away + slowly))
+        at.y = Math.max(at.y, this.abyss.floor(at.x, at.z) + 1.4)
+        look.set(p.x, Math.max(p.y, LAVA_Y + 0.55 * g), p.z)
+        // the eye is never quite as quick as the ball
+        const k = shot.on ? 1 - Math.exp(-dt * 13) : 1
+        shot.at.lerp(at, k)
+        shot.look.lerp(look, shot.on ? 1 - Math.exp(-dt * 22) : 1)
+        shot.on = true
+      }
+      if (state === 1 && t >= strikes) {
+        state = 2
+        this.abyss.splash(p.x, p.z, dir.x * speed * 0.9, dir.z * speed * 0.9)
+        this.sound?.splash()
+        this.flash.position.set(p.x, LAVA_Y + 0.5, p.z)
+        this.flash.intensity = 150
+        this.board.pulse(0, 0, 1.3)
+        if (!this.reduced) this.rig.shake = grand ? 0.55 : 0.5
+      }
+      if (state === 2) {
+        const age = t - strikes
+        glow.value = Math.min(0.9, 0.5 + age * 0.3)
+        m.mesh.material.coat.value = S(age, 0.02, 0.2) * (1 - 0.45 * S(age, 1, 1.8)) + 0.6 * S(age, 2, 2.9)
+        shared.uFloat.value.set(p.x, p.z, S(age, 0.75, 1.1) * (1 - S(age, track.gone - strikes - 0.5, track.gone - strikes)))
+        if (age > 1.1) this.abyss.simmer(p.x, p.z, 0.7 * (1 - S(age, 1.9, 3.1)))
+        if (age > (grand ? 1.75 : 0.9)) end()
+      }
+      if (t < track.gone) return true
+      end()
       this.abyss.gulp(p.x, p.z)
       this.sound?.blurp(0.8, p.x / 14)
       this.scene.remove(m.mesh)
@@ -579,6 +633,13 @@ export class Stage {
       this.marbles = this.marbles.filter((x) => x !== m)
       return false
     })
+  }
+  /** Ends the slow motion and brings the camera back at once (set while a marble falls). */
+  private sweep: (() => void) | null = null
+  skip(): boolean {
+    if (!this.sweep) return false
+    this.sweep()
+    return true
   }
   private falling = 0
   private waiting: (() => void)[] = []
@@ -716,7 +777,7 @@ export class Stage {
   step(real: number): void {
     this.slowmo += (this.tSlow - this.slowmo) * (1 - Math.exp(-real * 9))
     const dt = real * this.slowmo
-    shared.uTime.value += real * (0.35 + 0.65 * this.slowmo)
+    shared.uTime.value += dt
     shared.uFire.value += (this.fireTarget - shared.uFire.value) * (1 - Math.exp(-real * 1.6))
     shared.uCold.value += (this.coldTarget - shared.uCold.value) * (1 - Math.exp(-real * 1.2))
     for (const j of [...this.jobs]) if (!j(dt)) this.jobs.delete(j)

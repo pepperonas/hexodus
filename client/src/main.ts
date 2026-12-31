@@ -611,6 +611,8 @@ let pinch = 0
 let noTap = false
 canvas.addEventListener('pointerdown', (e) => {
   sound.unlock()
+  // who has seen enough of a falling marble taps
+  if (stage.skip()) return
   if (!match) return
   canvas.setPointerCapture(e.pointerId)
   fingers.set(e.pointerId, { x: e.clientX, y: e.clientY })
@@ -672,6 +674,7 @@ addEventListener('keydown', (e) => {
     else if (e.code === 'Escape') home()
     return
   }
+  if (!e.metaKey && !e.ctrlKey && !e.altKey && panel.hidden && stage.skip()) return void e.preventDefault()
   if (e.metaKey || e.ctrlKey || e.altKey || !panel.hidden || !match || (e.target instanceof HTMLElement && e.target.closest('button, input, a'))) return
   if (e.code in ARROW) match.key({ cursor: ARROW[e.code]! * deg })
   else if (e.code in GO) match.key({ go: stage.directionAt(GO[e.code]! * deg) })

@@ -2,14 +2,19 @@ import * as THREE from 'three'
 import { LAVA_Y } from './coords.ts'
 import { Drops, Smoke } from './fx.ts'
 import { COLD, photoTexture, shared } from './glsl.ts'
+import { Crown, JET, Slabs } from './impact.ts'
 import type { GroundData } from './ground.ts'
 import { LavaSim, lavaSurface } from './lava.ts'
 import { basalt, Shore } from './rocks.ts'
 
 export interface Abyss {
   group: THREE.Group
-  /** A marble hits the lava. */
-  splash(x: number, z: number): void
+  /** A marble hits the lava, heading for (vx, vz). */
+  splash(x: number, z: number, vx: number, vz: number): void
+  /** Splinters break off the plate's edge at a point; (ox, oz) leads outwards. */
+  crumbs(x: number, y: number, z: number, ox: number, oz: number): void
+  /** Something is about to happen here: the lake's mesh is finest in its middle, so its middle comes. */
+  attend(x: number, z: number): void
   /** It lies in the melt and is being swallowed (`k` 1 → 0); `gulp`: gone. */
   simmer(x: number, z: number, k: number): void
   gulp(x: number, z: number): void
@@ -77,7 +82,11 @@ export async function makeAbyss(photos: { crust: Promise<Blob>; basalt: Promise<
   const smoke = new Smoke(shore)
   smoke.mesh.renderOrder = 4
   const under = shore.underside(basalt('hanging', uBasalt, sim.map))
-  group.add(under, cols, blocks, drops.mesh, smoke.mesh)
+  const crownMesh = new Crown()
+  const slabs = new Slabs(sim, (x, z) => shore.floor(x, z))
+  crownMesh.group.children.forEach((m) => (m.renderOrder = 1))
+  slabs.mesh.renderOrder = 1
+  group.add(crownMesh.group, slabs.mesh, under, cols, blocks, drops.mesh, smoke.mesh)
 
   await pause()
 
@@ -153,11 +162,15 @@ export async function makeAbyss(photos: { crust: Promise<Blob>; basalt: Promise<
   // things that happen a little later
   const events = new Set<{ t: number; fn: () => void }>()
   const later = (t: number, fn: () => void) => void events.add({ t, fn })
-  const crown = (x: number, z: number) => {
-    for (let i = 0; i < 26; i++) {
-      const a = (i / 26) * Math.PI * 2 + Math.random() * 0.3
-      const out = 2.2 + Math.random() * 2
-      drops.throw(x + Math.cos(a) * 0.55, LAVA_Y + 0.15, z + Math.sin(a) * 0.55, Math.cos(a) * out, 3.6 + Math.random() * 3.4, Math.sin(a) * out, 0.05 + Math.random() ** 2.4 * 0.17, 0.85 + Math.random() * 0.25)
+  /** Drops torn off the lip of the sheet: they start where it is and fly on as it was moving. */
+  const lip = (x: number, z: number, t: number, n: number, big: number) => {
+    const r = 0.46 + 0.95 * Math.sqrt(t)
+    for (let i = 0; i < n; i++) {
+      const a = Math.random() * Math.PI * 2
+      const k = 0.75 + Math.random() * 0.55
+      const h = Math.max(0.1, (3.5 * t - 4.9 * t * t) * k)
+      const out = (0.48 / Math.sqrt(t + 0.02)) * (0.55 + Math.random() * 0.4)
+      drops.throw(x + Math.cos(a) * (r + h * 0.4), LAVA_Y + h, z + Math.sin(a) * (r + h * 0.4), Math.cos(a) * out, (3.5 - 9.8 * t) * k + Math.random() * 1.2, Math.sin(a) * out, big * (0.3 + Math.random() ** 2.2), 0.9 + Math.random() * 0.2)
     }
   }
   // the lake never rests: bubbles swell and burst, now and then a small fountain plays for a while
@@ -207,18 +220,43 @@ export async function makeAbyss(photos: { crust: Promise<Blob>; basalt: Promise<
     burst,
     onBlurp: null,
     floor: (x, z) => shore.floor(x, z),
-    splash(x, z) {
-      // the crust gives way, a crown of melt goes up, and the hole rebounds in a jet
-      sim.hit(x, z, -9.5, 0.85, 1.25)
-      sim.hit(x, z, 2.6, 1.9, 0.0)
-      crown(x, z)
-      later(0.34, () => {
-        sim.hit(x, z, 7.5, 0.5, 1.25)
-        drops.fountain(x, z, 9, 6.6, 0.17, 0.14)
+    crumbs: (x, y, z, ox, oz) => slabs.crumbs(x, y, z, ox, oz),
+    attend(x, z) {
+      lava.position.x = x
+      lava.position.z = z
+    },
+    splash(x, z, vx, vz) {
+      // the crust bursts, a hole opens under the ball, melt goes up around it …
+      sim.hit(x, z, -7, 0.65, 0.9)
+      sim.hit(x, z, 2.6, 1.8, 0.0)
+      crownMesh.start(x, z, vx, vz)
+      slabs.shatter(x, z, vx, vz)
+      // the first, fastest spray leaves flat, at the instant of contact
+      for (let i = 0; i < 20; i++) {
+        const a = Math.random() * Math.PI * 2
+        const v = 3.4 + Math.random() * 4.2
+        drops.throw(x + Math.cos(a) * 0.4, LAVA_Y + 0.05, z + Math.sin(a) * 0.4, Math.cos(a) * v * 0.72, v * 0.62, Math.sin(a) * v * 0.72, 0.018 + Math.random() ** 2 * 0.04, 1.15)
+      }
+      for (let i = 1; i <= 7; i++) later(i * 0.045, () => {
+        sim.hit(x + vx * i * 0.03, z + vz * i * 0.03, -1.9, 0.55, 0.8)
+        lip(x, z, i * 0.045, 5, 0.03 + i * 0.008)
       })
-      later(0.9, () => sim.hit(x, z, -2.5, 0.9, 1.1))
-      for (let i = 0; i < 6; i++) later(0.08 + i * 0.22, () => smoke.puff(x + (Math.random() - 0.5) * 1.2, LAVA_Y + 0.5 + i * 0.2, z + (Math.random() - 0.5) * 1.2, 0.8 + Math.random() * 0.7, 3.5 + Math.random() * 2.5, 0.42))
-      burst(new THREE.Vector3(x, LAVA_Y + 0.2, z), 110, 8, 1.5)
+      // … then the walls fall together and squeeze a jet out of the middle; its tip comes off
+      later(JET - 0.06, () => sim.hit(x, z, 3.4, 0.5, 0.8))
+      later(JET, () => {
+        sim.hit(x, z, 1.2, 0.7, 0.8)
+        drops.fountain(x, z, 6, 4, 0.07, 0.2)
+        out.onBlurp?.(1, x / 14)
+      })
+      later(JET + 0.5, () => {
+        const h = 4.1 * 0.5 - 4.9 * 0.25
+        drops.throw(x + vx * h * 0.14, LAVA_Y + h - 0.1, z + vz * h * 0.14, vx * 0.1, 0.9, vz * 0.1, 0.12, 0.9)
+        drops.throw(x + vx * h * 0.12, LAVA_Y + h * 0.75, z + vz * h * 0.12, vx * 0.05, 0.2, vz * 0.05, 0.06, 1)
+      })
+      // slow, heavy rings
+      for (let i = 0; i < 3; i++) later(0.12 + i * 0.3, () => sim.hit(x, z, i % 2 ? 1.6 : -1.6, 2.2 + i * 0.5, 0))
+      for (let i = 0; i < 6; i++) later(0.3 + i * 0.24, () => smoke.puff(x + (Math.random() - 0.5) * 1.6, LAVA_Y + 0.4 + i * 0.25, z + (Math.random() - 0.5) * 1.6, 0.6 + Math.random() * 0.6, 3 + Math.random() * 2.5, 0.3))
+      burst(new THREE.Vector3(x, LAVA_Y + 0.2, z), 70, 7, 1.6)
     },
     simmer(x, z, k) {
       sim.hit(x, z, (Math.random() - 0.5) * 1.6 * k, 0.75, 0.75 + 0.35 * k)
@@ -239,6 +277,8 @@ export async function makeAbyss(photos: { crust: Promise<Blob>; basalt: Promise<
         e.fn()
       }
       drops.update(dt)
+      crownMesh.update(dt)
+      slabs.update(dt)
       smoke.update(dt)
       live(dt)
       if (!sparks.visible) return

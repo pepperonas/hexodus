@@ -7,7 +7,7 @@ import type { Shore } from './rocks.ts'
 /** Thick drops of melt: they stretch in flight, crust over, and sink where they land or cool on the rock. */
 export class Drops {
   readonly mesh: THREE.InstancedMesh<THREE.SphereGeometry, THREE.ShaderMaterial>
-  private readonly n = 150
+  private readonly n = 220
   private readonly p = new Float32Array(this.n * 3)
   private readonly v = new Float32Array(this.n * 3)
   private readonly size = new Float32Array(this.n)

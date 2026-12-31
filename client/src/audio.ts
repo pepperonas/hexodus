@@ -123,14 +123,25 @@ export class Sound implements StageSound {
   tap(): void {
     if (this.ctx) this.tone(300, 0.07, 0.05, { type: 'triangle', wet: 0.3 })
   }
-  drop(): void {
+  /** Stone creeps over the edge, heard in slow motion: a deep, dragging grind for so many seconds. */
+  tip(s: number, x: number): void {
     if (!this.ctx) return
-    this.tone(210, 0.3, 2.1, { to: 38, attack: 0.05, wet: 0.9 })
-    this.hiss(900, 0.6, 0.09, 2, { to: 160, attack: 0.3, wet: 0.8 })
+    this.hiss(170, 2.2, 0.2, s * 0.35, { to: 95, attack: s * 0.65, pan: x, wet: 0.5 })
+    this.tone(58, 0.2, s * 0.4, { to: 41, attack: s * 0.6, pan: x, wet: 0.6 })
+  }
+  /** The air it falls through for so many seconds: it grows louder and higher, as the ball gets faster. */
+  drop(s = 2): void {
+    if (!this.ctx) return
+    this.hiss(190, 0.8, 0.17, 0.12, { attack: s, wet: 0.7 })
+    this.hiss(520, 1.4, 0.075, 0.1, { attack: s, wet: 0.8 })
+    this.tone(196, 0.16, s, { to: 52, attack: 0.08, wet: 0.9 })
   }
   splash(): void {
     if (!this.ctx) return
     this.tone(72, 0.85, 1.3, { to: 26, wet: 0.7 })
+    // the crust cracks first
+    for (let i = 0; i < 6; i++) this.hiss(900 + Math.random() * 2200, 2.5, 0.16, 0.03 + Math.random() * 0.05, { at: i * 0.035 + Math.random() * 0.03, wet: 0.6 })
+    this.tone(38, 0.5, 2.2, { to: 24, attack: 0.05, wet: 0.9 })
     this.hiss(1500, 0.4, 0.4, 1.6, { type: 'lowpass', to: 130, attack: 0.012, wet: 0.7 })
     this.hiss(5200, 0.7, 0.07, 2.2, { attack: 0.12, wet: 0.6 })
   }

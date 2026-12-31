@@ -71,6 +71,10 @@ Gemessen gegen die Fassung davor, abwechselnd auf demselben, stark ausgelasteten
 
 Gestein im Hintergrund: „Dark Rock“ und „Rock Boulder Cracked“ von [Poly Haven](https://polyhaven.com) (CC0), je zu einer Textur gepackt (`client/src/render/tex`: Rot und Grün = Normale, Blau = Helligkeit bzw. Risse). Alles andere entsteht im Programm: Der Lavasee ist eine kleine Strömungsrechnung auf der Grafikkarte (Hitze, Kruste, Risse, Wellen), und stürzende Kugeln reißen darin wirklich Löcher auf.
 
+### Der Sturz
+
+Eine hinausgeschobene Kugel fällt nach echter Starrkörper-Physik (`client/src/render/physics.ts`, 600 Schritte je Sekunde): Sie rollt mit Reibung bis zur Kante, kippt über deren Rundung, löst sich dort, wo der Anpressdruck null wird, fällt mit 9,8 und behält ihren Drall. In der zähen Schmelze wirken Auftrieb und Widerstand: Sie taucht ein, kommt einmal glühend hoch und versinkt. Zeitlupe ist nur ein langsamer abgespieltes Stück derselben Bahn, beim Kippen und beim Einschlag. Die Kamera fällt mit. Ein Tipp aufs Brett oder eine Taste überspringt die Szene; mit reduzierter Bewegung bleiben Kamera und Zeit normal. Krone, Strahl und Krustenschollen: `client/src/render/impact.ts`.
+
 ## Entwickeln
 
 ```bash
