@@ -1,6 +1,6 @@
 import type { Level } from '../../shared/ai/levels.ts'
 import { applyMove, BLACK, CELLS, effectOf, newGame, OFF, other, replay, type Color, type Effect, type Game, type Layout } from '../../shared/game/index.ts'
-import type { End } from '../../shared/net/index.ts'
+import { backBy, type End } from '../../shared/net/index.ts'
 import { Ai } from './ai.ts'
 import { humanDelay } from './cheat.ts'
 import type { Mark, Stage } from './render/stage.ts'
@@ -108,11 +108,13 @@ export class Match {
         void this.bot.move(g, level, 750 + Math.random() * 500).then((m) => this.alive && this.game === g && !this.end && this.play(m))
       }
       if (this.auto || this.hinting) this.pilot.ponder(g)
-    } else if (this.auto && this.planned !== g) {
+    } else if (this.auto && this.paused) return
+    else if (this.auto && this.planned !== g) {
       this.planned = g
       const t = performance.now()
       void this.pilot.move(g, 'master', 0).then((m) => {
         const wait = humanDelay(Math.random, effectOf(g.board, m).captured) - (performance.now() - t)
+        if (this.paused) return
         this.planTimer = setTimeout(() => {
           this.planned = null
           if (this.alive && this.auto && this.game === g && !this.end) this.play(m)
@@ -121,6 +123,16 @@ export class Match {
     } else if (this.hinting && !this.auto) this.advise(g)
   }
 
+  /** While a move may be taken back the autopilot keeps still: its move would answer the question. */
+  private paused = false
+  pause(on: boolean): void {
+    if (this.paused === on) return
+    this.paused = on
+    if (on) {
+      clearTimeout(this.planTimer)
+      this.planned = null
+    } else if (this.auto) this.turn()
+  }
   setHint(on: boolean): void {
     this.hinting = on
     this.hint = this.asked = null
@@ -216,6 +228,9 @@ export class Match {
       if (!g) return
       this.game = g
       this.last = []
+      clearTimeout(this.planTimer)
+      this.planned = null
+      this.pilot.cancel()
       this.rebuild()
     }
     if (end) this.finish(end)
@@ -223,16 +238,16 @@ export class Match {
     else this.turn()
   }
 
-  /** Takes back to this player's previous turn; with two players here the last move. Never online. */
+  /** Takes back to this player's previous turn; with two players here the last move. Online the other player is asked first. */
   get canUndo(): boolean {
     if (this.mode.kind === 'local') return !this.end && this.game.moves.length > 0
-    return this.mode.kind === 'ai' && !this.end && this.game.moves.length >= (this.game.turn === this.me ? 2 : 1) && this.game.moves.length > (this.me === BLACK ? 0 : 1)
+    return this.mode.kind !== 'guide' && !this.end && !this.game.result && backBy(this.game.moves.length, this.me) > 0
   }
   undo(): void {
-    if (!this.canUndo) return
+    if (!this.canUndo || this.mode.kind === 'online') return
     this.bot.cancel()
     this.pilot.cancel()
-    const back = this.mode.kind === 'ai' && this.game.turn === this.me ? 2 : 1
+    const back = this.mode.kind === 'ai' ? backBy(this.game.moves.length, this.me) : 1
     this.game = replay(this.game.layout, this.game.moves.slice(0, -back))!
     this.last = []
     this.rebuild()

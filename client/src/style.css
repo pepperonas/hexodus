@@ -85,6 +85,19 @@ button { cursor: pointer; }
 .plate.turn { background: rgba(44, 24, 16, 0.8); }
 .plate.turn::after { transform: scaleX(1); }
 .stone { width: 46px; height: 46px; border-radius: 50%; grid-row: span 2; pointer-events: none; }
+#draw { position: absolute; left: 50%; top: 46%; transform: translate(-50%, -50%); z-index: 3; width: min(460px, calc(100vw - 32px)); padding: 20px 18px 16px; text-align: center; pointer-events: none; background: rgba(16, 10, 9, 0.94); border: 1px solid var(--line-2); clip-path: polygon(18px 0, 100% 0, 100% calc(100% - 18px), calc(100% - 18px) 100%, 0 100%, 0 18px); transition: opacity 0.35s; }
+#draw.gone { opacity: 0; }
+#draw .pair { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+#draw .side { display: grid; justify-items: center; gap: 8px; min-width: 0; padding: 12px 6px; border-bottom: 2px solid transparent; opacity: 0.45; }
+#draw .side.on { opacity: 1; border-color: var(--molten); background: linear-gradient(0deg, rgba(242, 104, 26, 0.28), rgba(242, 104, 26, 0)); }
+#draw .side b { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 20px; }
+#draw .stone:not(.black, .white) { background: linear-gradient(135deg, #2b2320, #6d5a4c); }
+#draw.fell .side { opacity: 0.7; }
+#draw.fell .side.on { opacity: 1; }
+#draw p { margin: 14px 0 0; font-size: 18px; }
+/* the plates would give the result away */
+.drawing .plate { opacity: 0; }
+body:has(#draw:not([hidden])) #caption { opacity: 0; }
 .stone.black { background: radial-gradient(circle at 34% 26%, #fff 0 4%, #4b4550 9%, #17141a 34%, #060507 62%, #42180a 100%); box-shadow: 0 0 0 1px rgba(255, 140, 70, 0.28); }
 .stone.white { background: radial-gradient(circle at 34% 26%, #fff 0 8%, #f7eee2 26%, #dcc6ad 62%, #a4704d 100%); }
 .who { display: flex; align-items: center; gap: 8px; font: 600 17px/1.2 var(--display); max-width: 200px; pointer-events: none; }
@@ -257,6 +270,10 @@ button { cursor: pointer; }
   .who { max-width: 230px; }
   #tools { left: var(--sl); justify-content: space-between; }
   #toast { width: calc(100vw - 28px); top: calc(var(--st) + 134px); }
+  /* two buttons get a row of their own */
+  #toast:has(.btn + .btn) { flex-wrap: wrap; }
+  #toast:has(.btn + .btn) span { flex: 1 0 100%; }
+  #toast:has(.btn + .btn) .btn { flex: 1; }
 }
 @media (max-height: 520px) and (orientation: landscape) {
   .plate { min-width: 0; padding: 8px 14px 8px 8px; grid-template-columns: 36px auto; }

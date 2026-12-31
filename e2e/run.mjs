@@ -14,6 +14,8 @@ const errors = []
 async function open(o = {}, path = '') {
   const ctx = await browser.newContext({ viewport: { width: 1000, height: 700 }, locale: 'de-DE', serviceWorkers: 'block', ...o })
   const page = await ctx.newPage()
+  // the lot: `o.lot` 0 gives this page (or the first player) black, 255 white
+  await page.addInitScript((v) => (crypto.getRandomValues = (a) => a.fill(v)), o.lot ?? 0)
   page.on('console', (m) => ['error', 'warning'].includes(m.type()) && !m.text().includes('blocked by Playwright') && errors.push(m.text().slice(0, 300)))
   page.on('pageerror', (e) => errors.push(e.message))
   page.wire = []
@@ -117,6 +119,18 @@ const tests = {
     assert.equal((await state(p)).n, 4)
     await act(p)
   },
+  // the lot gives the computer the first move
+  async lot() {
+    const p = await open({ lot: 255 })
+    await p.click('text=Gegen die KI')
+    await p.click('text=Spiel starten')
+    await p.locator('#draw >> text=beginnt').waitFor()
+    assert.equal((await state(p)).me, 2)
+    await until(p, () => document.querySelector('#draw').hidden)
+    await ready(p)
+    assert.equal((await state(p)).n, 1)
+    await act(p)
+  },
   async touch() {
     const p = await open({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true })
     await p.tap('text=Gegen die KI')
@@ -191,17 +205,54 @@ const tests = {
     await black.click('#toast >> text=Sieg beanspruchen', { timeout: 12_000 })
     await black.locator('h1', { hasText: 'Sieg' }).waitFor()
   },
+  async undoOnline() {
+    const { black, white } = await pair()
+    const n = (p, k) => p.waitForFunction((k) => window.__hexodus.match().game.moves.length === k && window.__hexodus.match().showing === 0, k, { timeout: 20_000 })
+    const ask = '[title="Um Zug zurück bitten"]'
+    assert.ok(await black.locator(ask).isDisabled(), 'nothing to take back yet')
+    await act(black)
+    // refused: the move stands and the button rests
+    await black.click(ask)
+    await white.click('#toast >> text=Ablehnen')
+    await black.locator('text=nicht zurückgeben').waitFor()
+    assert.ok(await black.locator(ask).isDisabled())
+    // allowed after the answer: both moves go back, on both sides
+    await act(white)
+    await n(black, 2)
+    await black.click(ask)
+    await white.locator('text=geht mit zurück').waitFor()
+    await white.click('#toast >> text=Erlauben')
+    await Promise.all([n(black, 0), n(white, 0)])
+    await act(black)
+    await n(white, 1)
+    // playing on settles the question
+    await black.click(ask)
+    await white.locator('#toast >> text=Erlauben').waitFor()
+    await act(white)
+    await black.locator('text=der Zug bleibt').waitFor()
+    assert.ok(await white.locator('#toast').isHidden())
+    // the autopilot leaves the player time to answer
+    await n(black, 2)
+    await hold(black, 1700)
+    await white.click(ask)
+    await black.locator('#toast >> text=Erlauben').waitFor()
+    await black.waitForTimeout(9000)
+    assert.equal((await state(white)).n, 2)
+    await black.click('#toast >> text=Erlauben')
+    await Promise.all([n(black, 1), n(white, 1)])
+    await act(white)
+    await n(white, 3)
+  },
   async rematch() {
     const { a, b } = await pair()
-    const before = (await state(a)).me
     // both see the end when one resigns by the protocol; the page itself offers it only by leaving
     await a.evaluate(() => window.__hexodus.net('resign'))
     await b.locator('h1', { hasText: 'Sieg' }).waitFor()
     await a.click('text=Revanche')
     await b.locator('text=will Revanche').waitFor()
     await b.click('.btn.hot')
-    await until(a, () => window.__hexodus.match() && !window.__hexodus.match().end)
-    assert.notEqual((await state(a)).me, before)
+    for (const p of [a, b]) await until(p, () => window.__hexodus.match() && !window.__hexodus.match().end)
+    assert.notEqual((await state(a)).me, (await state(b)).me)
   },
   async cheat() {
     const { a, b } = await pair()
@@ -426,10 +477,12 @@ Object.assign(tests, {
     await ready(p)
     assert.deepEqual((await state(p)).moves, s.moves)
     assert.equal(await plate('#me'), 'Ada')
-    // the end names the winner, the next game swaps the colours
+    // the end names the winner, for the next game lots are drawn again
     await p.evaluate(() => window.__hexodus.match().finish({ winner: 2, reason: 'goal' }))
     await p.locator('text=Das Brett gehört Bo.').waitFor()
+    await p.evaluate(() => (crypto.getRandomValues = (a) => a.fill(255)))
     await p.click('text=Noch eine Partie')
+    await p.locator('#draw >> text=Bo beginnt').waitFor()
     await ready(p)
     assert.equal(await plate('#me'), 'Bo')
     s = await state(p)

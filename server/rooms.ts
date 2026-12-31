@@ -1,5 +1,5 @@
-import { applyMove, BLACK, newGame, WHITE, type Color, type Game, type Layout } from '../shared/game/index.ts'
-import { makeCode, type ClientMsg, type End, type NetError, type ServerMsg } from '../shared/net/index.ts'
+import { applyMove, BLACK, newGame, replay, WHITE, type Color, type Game, type Layout } from '../shared/game/index.ts'
+import { backBy, makeCode, type ClientMsg, type End, type NetError, type ServerMsg } from '../shared/net/index.ts'
 import { addressKey, roomKey } from './address.ts'
 import { BUILD } from './version.ts'
 
@@ -38,10 +38,12 @@ export interface Room {
   owner: string
   layout: Layout
   seats: [Seat, Seat | null]
-  /** Which seat plays black; swaps at every rematch. */
+  /** Which seat plays black; drawn for every game. */
   black: Index
   game: Game | null
   end: End | null
+  /** Who asked to take a move back, and whether that was refused: once per position is enough. */
+  undo: { by: Index; refused: boolean } | null
   created: number
   /** Last move, start or end. */
   active: number
@@ -88,7 +90,6 @@ export class Rooms {
         room.seats[1] = this.seat(conn, m.name)
         this.where.set(conn, { room, i: 1 })
         conn.send({ t: 'room', code: room.code, token: room.seats[1].token, layout: room.layout })
-        room.black = this.o.random() < 0.5 ? 0 : 1
         return this.start(room)
       }
       const i = room.seats.findIndex((s) => s?.token === m.token)
@@ -105,7 +106,6 @@ export class Rooms {
       if (!room.end || !them) return err('tooEarly')
       me.wantsRematch = true
       if (!them.wantsRematch) return void them.conn?.send({ t: 'rematch' })
-      room.black = room.black === 0 ? 1 : 0
       return this.start(room)
     }
     if (!room.game || room.end) return err('over')
@@ -114,9 +114,29 @@ export class Rooms {
       const next = applyMove(room.game, m.m)
       if (!next) return err('illegal')
       room.game = next
+      room.undo = null
       room.active = this.o.now()
       room.end = next.result
       this.all(room, { t: 'move', n: m.n, m: m.m, end: room.end })
+    } else if (m.t === 'undo') {
+      // a move has come in between: it settled the matter
+      if (m.n !== room.game.moves.length) return conn.send({ t: 'undoNo' })
+      if (!backBy(m.n, colorOf(room, i))) return err('illegal')
+      if (room.undo?.by === i) return void (room.undo.refused && conn.send({ t: 'undoNo' }))
+      if (room.undo && !room.undo.refused) return conn.send({ t: 'undoNo' })
+      room.undo = { by: i, refused: false }
+      them?.conn?.send({ t: 'undo', n: m.n })
+    } else if (m.t === 'undoAnswer') {
+      const ask = room.undo
+      if (!ask || ask.refused || ask.by === i || m.n !== room.game.moves.length) return
+      if (!m.ok) {
+        ask.refused = true
+        return void them?.conn?.send({ t: 'undoNo' })
+      }
+      room.game = replay(room.layout, room.game.moves.slice(0, -backBy(m.n, colorOf(room, ask.by))))!
+      room.undo = null
+      room.active = this.o.now()
+      for (const k of [0, 1] as const) this.sendState(room, k)
     } else if (m.t === 'resign') this.finish(room, { winner: colorOf(room, i === 0 ? 1 : 0), reason: 'resign' })
     else if (m.t === 'claim') {
       if (!them || them.awaySince === null || this.o.now() - them.awaySince < this.claimMs) return err('tooEarly')
@@ -155,7 +175,7 @@ export class Rooms {
     let code = makeCode(this.o.random)
     while (this.rooms.has(code)) code = makeCode(this.o.random)
     const now = this.o.now()
-    const room: Room = { code, owner, layout, seats: [this.seat(conn, name), null], black: 0, game: null, end: null, created: now, active: now }
+    const room: Room = { code, owner, layout, seats: [this.seat(conn, name), null], black: 0, game: null, end: null, undo: null, created: now, active: now }
     this.rooms.set(code, room)
     this.where.set(conn, { room, i: 0 })
     conn.send({ t: 'room', code, token: room.seats[0].token, layout })
@@ -166,8 +186,11 @@ export class Rooms {
   }
 
   private start(room: Room): void {
+    // who begins is drawn, for every game anew
+    room.black = this.o.random() < 0.5 ? 0 : 1
     room.game = newGame(room.layout)
     room.end = null
+    room.undo = null
     room.active = this.o.now()
     for (const s of room.seats) if (s) s.wantsRematch = false
     for (const i of [0, 1] as const) this.sendState(room, i)
@@ -179,7 +202,7 @@ export class Rooms {
     if (!s?.conn || !room.game) return
     const name = (c: Color) => room.seats[c === BLACK ? room.black : room.black === 0 ? 1 : 0]?.name ?? ''
     const claimIn = them && them.awaySince !== null ? Math.max(0, this.claimMs - (this.o.now() - them.awaySince)) : null
-    s.conn.send({ t: 'state', layout: room.layout, moves: [...room.game.moves], you: colorOf(room, i), names: { 1: name(BLACK), 2: name(WHITE) }, end: room.end, claimIn, rematch: { me: s.wantsRematch, them: !!them?.wantsRematch } })
+    s.conn.send({ t: 'state', layout: room.layout, moves: [...room.game.moves], you: colorOf(room, i), names: { 1: name(BLACK), 2: name(WHITE) }, end: room.end, claimIn, rematch: { me: s.wantsRematch, them: !!them?.wantsRematch }, undo: room.undo && !room.undo.refused && !room.end ? (room.undo.by === i ? 'me' : 'them') : null })
   }
 
   private resume(conn: Conn, room: Room, i: Index): void {

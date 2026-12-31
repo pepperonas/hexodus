@@ -54,7 +54,7 @@ describe('rooms', () => {
     expect(black.last('error')!.reason).toBe('notYourTurn')
     expect(white.got.filter((m) => m.t === 'move')).toEqual([{ t: 'move', n: 0, m: first, end: null }])
   })
-  it('plays a whole game to its end and swaps colours for the rematch', () => {
+  it('plays a whole game to its end and draws the colours anew for the rematch', () => {
     const t = table()
     t.join()
     const [black, white] = sides(t)
@@ -70,14 +70,58 @@ describe('rooms', () => {
     expect(black.last('move')!.end).toEqual(g.result)
     t.rooms.message(black, { t: 'move', n: g.moves.length, m: first })
     expect(black.last('error')!.reason).toBe('over')
-    const was = black.last('state')!.you
     t.rooms.message(black, { t: 'rematch' })
     expect(white.last('rematch')).toBeTruthy()
     t.rooms.message(white, { t: 'resume', v: V, code: t.code, token: white.last('room')!.token })
     expect(white.last('state')!.rematch).toEqual({ me: false, them: true })
     t.rooms.message(white, { t: 'rematch' })
-    expect(black.last('state')!.you).not.toBe(was)
+    expect(new Set([black.last('state')!.you, white.last('state')!.you])).toEqual(new Set([BLACK, WHITE]))
     expect(black.last('state')!.moves).toEqual([])
+  })
+  it('takes a move back only when the other player agrees', () => {
+    const t = table()
+    t.join()
+    const [black, white] = sides(t)
+    const reply = legalMoves(replay('daisy', [first])!.board, WHITE)[0]!
+    t.rooms.message(black, { t: 'undo', n: 0 })
+    expect(black.last('error')!.reason).toBe('illegal')
+    t.rooms.message(black, { t: 'move', n: 0, m: first })
+    t.rooms.message(white, { t: 'undo', n: 1 })
+    expect(white.last('error')!.reason).toBe('illegal')
+    // refused: the other player is not asked again in the same position
+    t.rooms.message(black, { t: 'undo', n: 1 })
+    expect(white.last('undo')).toEqual({ t: 'undo', n: 1 })
+    t.rooms.message(black, { t: 'undoAnswer', n: 1, ok: true })
+    expect(black.got.filter((m) => m.t === 'state')).toHaveLength(1)
+    t.rooms.message(white, { t: 'undoAnswer', n: 1, ok: false })
+    expect(black.last('undoNo')).toBeTruthy()
+    t.rooms.message(black, { t: 'undo', n: 1 })
+    expect(white.got.filter((m) => m.t === 'undo')).toHaveLength(1)
+    // a move settles an open question; a late yes changes nothing
+    t.rooms.message(white, { t: 'move', n: 1, m: reply })
+    t.rooms.message(white, { t: 'undo', n: 2 })
+    const next = legalMoves(replay('daisy', [first, reply])!.board, BLACK)[0]!
+    t.rooms.message(black, { t: 'move', n: 2, m: next })
+    t.rooms.message(black, { t: 'undoAnswer', n: 2, ok: true })
+    expect(black.got.filter((m) => m.t === 'state')).toHaveLength(1)
+    // the question survives a lost line; a yes takes the answer back as well
+    t.rooms.message(white, { t: 'undo', n: 3 })
+    t.rooms.message(black, { t: 'resume', v: V, code: t.code, token: black.last('room')!.token })
+    expect(black.last('state')!.undo).toBe('them')
+    t.rooms.message(black, { t: 'undoAnswer', n: 3, ok: true })
+    for (const p of [black, white]) expect(p.last('state')).toMatchObject({ moves: [first], undo: null })
+    t.rooms.message(white, { t: 'move', n: 1, m: reply })
+    expect(black.last('move')).toMatchObject({ n: 1, m: reply })
+  })
+  it('draws who begins: both sides about equally often', () => {
+    let n = 0
+    for (let i = 0; i < 200; i++) {
+      const t = table((i * 0.6180339) % 1)
+      t.join()
+      if (t.a.last('state')!.you === BLACK) n++
+    }
+    expect(n).toBeGreaterThan(70)
+    expect(n).toBeLessThan(130)
   })
   it('refuses a third player, unknown rooms, wrong tokens and other versions', () => {
     const t = table()
@@ -147,7 +191,8 @@ describe('rooms', () => {
 describe('protocol', () => {
   it('reads valid messages and refuses the rest', () => {
     expect(parseClient('{"t":"move","n":3,"m":7}')).toEqual({ t: 'move', n: 3, m: 7 })
-    for (const s of ['', '[]', 'null', '1', '{"t":"move","n":1.5,"m":2}', '{"t":"join","v":"1","code":"abc"}', '{"t":"nope"}', '{"t":"create","v":"1","layout":"x"}']) expect(parseClient(s)).toBeNull()
+    expect(parseClient('{"t":"undoAnswer","n":3,"ok":true}')).toEqual({ t: 'undoAnswer', n: 3, ok: true })
+    for (const s of ['{"t":"undo"}', '{"t":"undoAnswer","n":1,"ok":1}', '', '[]', 'null', '1', '{"t":"move","n":1.5,"m":2}', '{"t":"join","v":"1","code":"abc"}', '{"t":"nope"}', '{"t":"create","v":"1","layout":"x"}']) expect(parseClient(s)).toBeNull()
     expect(parseClient('{"t":"create","layout":"daisy"}')).toBe('version')
     expect(cleanName('  a\u202eb\n c ' + 'x'.repeat(40))).toHaveLength(16)
   })

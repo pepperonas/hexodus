@@ -1,5 +1,5 @@
 import type { Color, Layout } from '../game/index.ts'
-import { LAYOUTS } from '../game/index.ts'
+import { BLACK, LAYOUTS } from '../game/index.ts'
 
 /** Larger messages are refused; nothing a client sends comes near. */
 export const MAX_MESSAGE = 1024
@@ -12,6 +12,12 @@ export type NetError = 'badMessage' | 'version' | 'noRoom' | 'roomFull' | 'badTo
 export type EndReason = 'goal' | 'repetition' | 'quiet' | 'resign' | 'away'
 export type End = { winner: Color | null; reason: EndReason }
 
+/** How many moves go back so that this colour is to move again as before its last one; 0: it has not moved yet. */
+export const backBy = (n: number, c: Color): 0 | 1 | 2 => {
+  const back = (n % 2 === 1) === (c === BLACK) ? 1 : 2
+  return back > n ? 0 : back
+}
+
 /** `v`: the build version; a page from another build is told to reload. */
 export type ClientMsg =
   | { t: 'create'; v: string; name: string; layout: Layout }
@@ -19,6 +25,9 @@ export type ClientMsg =
   | { t: 'resume'; v: string; code: string; token: string }
   /** `n`: number of moves played before this one (a stale click never plays twice). */
   | { t: 'move'; n: number; m: number }
+  /** Asks to take the own last move back; `n`: moves played now. Any move that follows settles it. */
+  | { t: 'undo'; n: number }
+  | { t: 'undoAnswer'; n: number; ok: boolean }
   | { t: 'resign' }
   /** Take the win when the other player has been away long enough. */
   | { t: 'claim' }
@@ -29,9 +38,12 @@ export type ClientMsg =
 
 export type ServerMsg =
   | { t: 'room'; code: string; token: string; layout: Layout }
-  /** The whole game: at the start, after a resume, at a rematch. `claimIn`: ms until the win may be claimed, null while both are here. */
-  | { t: 'state'; layout: Layout; moves: number[]; you: Color; names: { 1: string; 2: string }; end: End | null; claimIn: number | null; rematch: { me: boolean; them: boolean } }
+  /** The whole game: at the start, after a resume, at a rematch, after a move was taken back. `claimIn`: ms until the win may be claimed, null while both are here. */
+  | { t: 'state'; layout: Layout; moves: number[]; you: Color; names: { 1: string; 2: string }; end: End | null; claimIn: number | null; rematch: { me: boolean; them: boolean }; undo: 'me' | 'them' | null }
   | { t: 'move'; n: number; m: number; end: End | null }
+  /** The other player asks to take a move back. A yes is answered with `state`. */
+  | { t: 'undo'; n: number }
+  | { t: 'undoNo' }
   | { t: 'end'; end: End }
   | { t: 'away'; claimIn: number }
   | { t: 'back' }
@@ -77,6 +89,10 @@ export function parseClient(raw: string): ClientMsg | 'version' | null {
       return typeof o.token === 'string' && o.token.length <= 64 ? { t: 'resume', v, code: o.code, token: o.token } : null
     case 'move':
       return Number.isSafeInteger(o.n) && Number.isSafeInteger(o.m) ? { t: 'move', n: o.n as number, m: o.m as number } : null
+    case 'undo':
+      return Number.isSafeInteger(o.n) ? { t: 'undo', n: o.n as number } : null
+    case 'undoAnswer':
+      return Number.isSafeInteger(o.n) && typeof o.ok === 'boolean' ? { t: 'undoAnswer', n: o.n as number, ok: o.ok } : null
     case 'resign':
     case 'claim':
     case 'rematch':

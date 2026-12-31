@@ -8,8 +8,10 @@ Kugel-Duell auf einem sechseckigen Obsidianbrett über einem Lava-Abgrund. Wer z
 ## Was es kann
 
 - **Gegen die KI** in fünf Stufen: Funke, Glut, Flamme, Inferno, Hexodus. Sie läuft im Browser, auch offline.
-- **Zu zweit an einem Gerät:** abwechselnd ziehen, mit zwei Namen, auch offline. Das Brett bleibt stehen oder dreht sich zu dem, der dran ist. „Zug zurück“ nimmt den letzten Zug zurück, „Noch eine Partie“ tauscht die Farben.
-- **Online gegen einen Freund:** Link oder sechsstelligen Code schicken, kein Konto. Der Server prüft jeden Zug. Nach einem Abbruch oder Neuladen geht die Partie weiter; ist der Gegner drei Minuten weg, kann man den Sieg beanspruchen. Revanche mit Farbtausch.
+- **Zu zweit an einem Gerät:** abwechselnd ziehen, mit zwei Namen, auch offline. Das Brett bleibt stehen oder dreht sich zu dem, der dran ist. „Zug zurück“ nimmt den letzten Zug zurück.
+- **Online gegen einen Freund:** Link oder sechsstelligen Code schicken, kein Konto. Der Server prüft jeden Zug. Nach einem Abbruch oder Neuladen geht die Partie weiter; ist der Gegner drei Minuten weg, kann man den Sieg beanspruchen. Revanche.
+- **Das Los entscheidet, wer beginnt:** In jeder neuen Partie, auch bei einer Revanche, wird ausgelost, wer Onyx bekommt und damit den ersten Zug hat. Online lost der Server.
+- **Zug zurück, auch online:** Dort wird der Gegner gefragt. Erlaubt er es, stehen beide Bretter wieder vor deinem letzten Zug (hat er schon geantwortet, geht sein Zug mit zurück). Lehnt er ab, ist die nächste Anfrage erst nach einem weiteren Zug möglich; zieht einer weiter, ist sie erledigt.
 - **Zwei Aufstellungen:** Blüten (Turnierstandard) und klassisch.
 - **Anleitung** in acht kurzen Filmen auf dem echten Brett (Ziel, Aufstellung, Ziehen, Seitwärts, Schieben, was nicht geht, Steuerung, Tipps), danach vier Aufgaben zum Selbermachen.
 - **Weiterspielen:** Die zuletzt angefangene Partie gegen die KI oder zu zweit an einem Gerät wartet im Menü, auch nach dem Schließen der Seite.
@@ -23,7 +25,7 @@ Kugel-Duell auf einem sechseckigen Obsidianbrett über einem Lava-Abgrund. Wer z
 | Kugeln wählen | antippen, oder über zwei bis drei Kugeln einer Reihe wischen |
 | Ziehen | leuchtendes Feld oder gegnerische Kugel antippen, oder die gewählten Kugeln in die Richtung ziehen |
 | Kamera | neben den Kugeln ziehen, Mausrad oder zwei Finger |
-| Tastatur | Pfeile + Enter wählen, `Q E D C Z A` (Lage auf der US-Tastatur) ziehen in die sechs Richtungen, `U` nimmt zurück (nicht online) |
+| Tastatur | Pfeile + Enter wählen, `Q E D C Z A` (Lage auf der US-Tastatur) ziehen in die sechs Richtungen, `U` nimmt zurück (online: fragt den Gegner) |
 
 ## Der Autopilot (geheim)
 
@@ -33,6 +35,7 @@ Kugel-Duell auf einem sechseckigen Obsidianbrett über einem Lava-Abgrund. Wer z
 - Er lässt sich je Zug etwa 2 bis 7 Sekunden Zeit und rechnet auch, während der Gegner überlegt.
 - Server und Gegner bekommen nur gewöhnliche Züge. Ein Test liest den Datenverkehr mit und prüft das.
 - Zu zweit an einem Gerät gibt es weder ihn noch die Zughilfe: Beide sähen es sofort.
+- Solange online eine Anfrage „Zug zurück“ offen ist, wartet er (höchstens 25 Sekunden), damit du antworten kannst.
 - Er steht nirgends im Spiel. Jeder, der die Geste kennt, kann ihn nutzen, auch der Gegner.
 - Das Spiel ist nicht gelöst: Er ist sehr stark, aber keine Garantie, vor allem nicht, wenn man ihn erst im Rückstand einschaltet.
 

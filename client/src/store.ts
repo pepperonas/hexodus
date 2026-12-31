@@ -11,13 +11,12 @@ export interface Settings {
   name: string
   level: Level
   layout: Layout
-  stone: 'black' | 'white' | 'random'
-  /** Two players at one screen: their names (black, white), and whether the board turns to the one to move. */
+  /** Two players at one screen: their names, and whether the board turns to the one to move. */
   duo: [string, string]
   turning: boolean
 }
 const KEY = 'hexodus-settings'
-const base = (): Settings => ({ lang: guessLang(), quality: 'auto', volume: 0.7, muted: false, name: '', level: 2, layout: 'daisy', stone: 'black', duo: ['', ''], turning: false })
+const base = (): Settings => ({ lang: guessLang(), quality: 'auto', volume: 0.7, muted: false, name: '', level: 2, layout: 'daisy', duo: ['', ''], turning: false })
 
 export function load(): Settings {
   try {

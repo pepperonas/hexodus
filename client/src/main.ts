@@ -1,6 +1,6 @@
 import { BLACK, other, replay, WHITE, type Color } from '../../shared/game/index.ts'
 import { LEVELS, type Level } from '../../shared/ai/levels.ts'
-import { CODE_LENGTH, isCode, type End, type ServerMsg } from '../../shared/net/index.ts'
+import { backBy, CODE_LENGTH, isCode, type End, type ServerMsg } from '../../shared/net/index.ts'
 import { Ai } from './ai.ts'
 import { Sound } from './audio.ts'
 import { Attract } from './attract.ts'
@@ -17,6 +17,7 @@ import { keepGame, load, save, savedGame } from './store.ts'
 import { Tour } from './tour.ts'
 import { Caption } from './ui/caption.ts'
 import { h, icon } from './ui/dom.ts'
+import { Draw, lot } from './ui/draw.ts'
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T
 const canvas = $<HTMLCanvasElement>('view')
@@ -35,6 +36,8 @@ const caption = new Caption($('caption'), () => stage.reduced)
 sound.onSpeech = (e) => caption.show(e)
 sound.onSpeechStop = () => caption.stop()
 const attract = new Attract(stage)
+
+const lots = new Draw($('draw'), { reduced: () => stage.reduced, tick: () => sound.select(), done: (text) => ($('live').textContent = text) })
 
 let match: Match | null = null
 let names: { me: string; foe: string } = { me: '', foe: '' }
@@ -151,7 +154,6 @@ function aiMenu(): void {
     h('h1', {}, t('playAi')),
     h('p', {}, t('blackFirst')),
     h('fieldset', { class: 'field' }, h('legend', {}, t('level')), heat, about),
-    seg('stone', [['black', t('black')], ['white', t('white')], ['random', t('random')]] as const, S.stone, (v) => set('stone', v)),
     seg('layout', [['daisy', t('daisy')], ['classic', t('classic')]] as const, S.layout, (v) => set('layout', v)),
     h('div', { class: 'stack' }, btn('start', startAi, true)),
     h('div', { class: 'links' }, link('back', home)),
@@ -160,8 +162,8 @@ function aiMenu(): void {
 
 /** Two players at this screen. */
 function localMenu(): void {
-  const field = (i: 0 | 1, stone: 'black' | 'white') =>
-    h('div', { class: 'field' }, h('label', { for: `duo${i}` }, t(stone)), h('input', { id: `duo${i}`, type: 'text', maxLength: 16, autocomplete: 'off', placeholder: t('namePh'), value: S.duo[i], oninput: (e: Event) => {
+  const field = (i: 0 | 1, who: 'p1' | 'p2') =>
+    h('div', { class: 'field' }, h('label', { for: `duo${i}` }, t(who)), h('input', { id: `duo${i}`, type: 'text', maxLength: 16, autocomplete: 'off', placeholder: t('namePh'), value: S.duo[i], oninput: (e: Event) => {
       const duo: typeof S.duo = [...S.duo]
       duo[i] = (e.target as HTMLInputElement).value.trim()
       set('duo', duo)
@@ -169,11 +171,11 @@ function localMenu(): void {
   sheet(
     h('h1', {}, t('playLocal')),
     h('p', {}, t('blackFirst')),
-    field(0, 'black'),
-    field(1, 'white'),
+    field(0, 'p1'),
+    field(1, 'p2'),
     seg('turning', [['still', t('still')], ['turns', t('turns')]] as const, S.turning ? 'turns' : 'still', (v) => set('turning', v === 'turns')),
     seg('layout', [['daisy', t('daisy')], ['classic', t('classic')]] as const, S.layout, (v) => set('layout', v)),
-    h('div', { class: 'stack' }, btn('start', () => playLocal(S.duo, S.layout), true)),
+    h('div', { class: 'stack' }, btn('start', startLocal, true)),
     h('div', { class: 'links' }, link('back', home)),
   )
 }
@@ -231,19 +233,58 @@ function labels(): void {
     labels()
     plate()
   }
-  undoBtn = tool('undo', 'undo', () => {
-    sound.stopVoice()
-    match?.undo()
-  })
+  undoBtn = tool('undo', 'undo', takeBack)
   soundBtn = tool(S.muted ? 'mute' : 'sound', S.muted ? 'soundOff' : 'sound', mute)
   const quit = () => {
     // every game but one online waits in the menu
     if (!match || match.end || match.mode.kind !== 'online' || !match.game.moves.length) return home()
-    say(t('leaveSure'), 0, { k: 'yes', fn: home }, { k: 'no', fn: () => {} })
+    say(t('leaveSure'), 0, { k: 'yes', fn: home }, { k: 'no', fn: showAsk })
   }
   tools.replaceChildren(tool('menu', 'menu', quit), undoBtn, tool('camera', 'camera', () => stage.rig.reset()), soundBtn)
 }
 
+/** A move to be taken back online: who asked, and the position (number of moves) in which it was refused. */
+let asked: 'me' | 'them' | null = null
+let refusedAt = -1
+let pauseTimer: ReturnType<typeof setTimeout> | undefined
+function takeBack(): void {
+  if (!match?.canUndo) return
+  if (match.mode.kind !== 'online') {
+    sound.stopVoice()
+    return match.undo()
+  }
+  const n = match.game.moves.length
+  if (asked || refusedAt === n) return
+  if (!conn?.send({ t: 'undo', n })) return say(t('lost'))
+  setAsked('me')
+  say(t('undoSent'), 7000)
+}
+function setAsked(who: typeof asked): void {
+  asked = who
+  clearTimeout(pauseTimer)
+  match?.pause(who !== null)
+  // nobody answers: the game goes on
+  if (who) pauseTimer = setTimeout(() => match?.pause(false), 25_000)
+  plate()
+}
+/** The other player's question stays until it is answered or a move settles it. */
+function showAsk(): void {
+  if (asked !== 'them' || !match || match.end) return
+  const n = match.game.moves.length
+  const answer = (ok: boolean) => () => {
+    setAsked(null)
+    if (!conn?.send({ t: 'undoAnswer', n, ok })) say(t('lost'))
+  }
+  say(`${names.foe} ${t(backBy(n, match.foe) === 2 ? 'undoWants2' : 'undoWants1')}`, 0, { k: 'allow', fn: answer(true) }, { k: 'refuse', fn: answer(false) })
+}
+/** A move was played: the question is settled. */
+function settle(mine: boolean): void {
+  if (!asked) return
+  const who = asked
+  setAsked(null)
+  if (who === 'them') say(null)
+  else say(mine ? null : t('undoPassed'))
+}
 const nameOf = (m: Match, c: Color): string => (c === m.seat ? names.me : names.foe)
 /** Neither helper makes sense where both players look at the same screen. */
 const alone = (m: Match): boolean => m.mode.kind === 'ai' || m.mode.kind === 'online'
@@ -270,8 +311,11 @@ function plate(): void {
     el.querySelectorAll('.pip').forEach((p, i) => p.classList.toggle('full', i < taken))
     el.setAttribute('aria-label', `${name}: ${taken} / 6`)
   }
-  undoBtn.hidden = match.mode.kind !== 'ai' && match.mode.kind !== 'local'
-  undoBtn.disabled = !match.canUndo
+  const online = match.mode.kind === 'online'
+  undoBtn.hidden = match.mode.kind === 'guide'
+  undoBtn.disabled = !match.canUndo || (online && (asked !== null || refusedAt === match.game.moves.length))
+  undoBtn.title = t(online ? 'undoAsk' : 'undo')
+  undoBtn.setAttribute('aria-label', undoBtn.title)
 }
 onLongPress(plates.me, () => {
   if (!match || match.end || !alone(match)) return
@@ -293,6 +337,8 @@ function leaveMatch(): void {
   tour = null
   match?.dispose()
   match = null
+  lots.stop()
+  setAsked(null)
   foeAway = false
   sound.voice = false
   sound.stopVoice()
@@ -340,6 +386,10 @@ function startTour(): void {
 
 function enter(mode: Mode, me: Color, layoutName: typeof S.layout, ev: Partial<MatchEvents>, start?: Match['game']): Match {
   match?.dispose()
+  match = null
+  lots.stop()
+  setAsked(null)
+  refusedAt = -1
   takeBoard()
   sound.voice = true
   sound.primeVoice()
@@ -354,10 +404,11 @@ function enter(mode: Mode, me: Color, layoutName: typeof S.layout, ev: Partial<M
 }
 
 function startAi(): void {
-  const me = S.stone === 'random' ? (Math.random() < 0.5 ? BLACK : WHITE) : S.stone === 'black' ? BLACK : WHITE
+  const me = lot() ? BLACK : WHITE
   names = { me: S.name || t('you'), foe: t(`l${S.level}` as Key) }
   foeAway = false
   playAi(S.level as Level, me, S.layout)
+  drawn(me === BLACK)
 }
 function playAi(level: Level, me: Color, layoutName: typeof S.layout, start?: Match['game']): void {
   const m = enter({ kind: 'ai', level }, me, layoutName, {
@@ -386,10 +437,17 @@ function playLocal(duo: typeof S.duo, layoutName: typeof S.layout, start?: Match
   else keepGame(null)
   m.begin()
 }
-/** The same two again, with the colours swapped. */
-function localAgain(): void {
-  set('duo', [S.duo[1], S.duo[0]])
-  playLocal(S.duo, S.layout)
+/** Two players here: the lot gives one of them the black marbles and with them the first move. */
+function startLocal(): void {
+  const duo: typeof S.duo = [S.duo[0] || t('p1'), S.duo[1] || t('p2')]
+  const first = lot() ? 0 : 1
+  playLocal(first === 0 ? duo : [duo[1], duo[0]], S.layout)
+  lots.show(duo, first, `${duo[first]} ${t('begins')}`)
+}
+/** Shows the lot of a game with one player at this page. */
+function drawn(mine: boolean): void {
+  const who = mine ? names.me : names.foe
+  lots.show([names.me, names.foe], mine ? 0 : 1, who === t('you') ? t('youBegin') : `${who} ${t('begins')}`)
 }
 function resume(): void {
   const g = savedGame()
@@ -411,6 +469,10 @@ let iWant = false
 function ended(e: End): void {
   if (!match) return
   const m = match
+  if (asked) {
+    setAsked(null)
+    say(null)
+  }
   const local = m.mode.kind === 'local'
   const won = local ? e.winner !== null : e.winner === m.me
   sound.finale(e.winner === null ? null : won)
@@ -429,7 +491,7 @@ function ended(e: End): void {
               iWant = true
               current?.()
             }, true)
-      : btn('again', local ? localAgain : startAi, true)
+      : btn('again', local ? startLocal : startAi, true)
     sheet(
       h('div', { class: `end ${e.winner === null ? '' : won ? 'won' : 'lost'}` },
         h('h1', {}, t(e.winner === null ? 'draw' : won ? 'win' : 'lose')),
@@ -594,7 +656,8 @@ function away(claimIn: number | null): void {
     if (claimIn !== null) {
       say(t('away'), 9000)
       claimTimer = setTimeout(() => foeAway && match && !match.end && say(t('awayWin'), 0, { k: 'claim', fn: () => conn?.send({ t: 'claim' }) }), claimIn + 300)
-    } else if (was) say(t('backAgain'))
+    } else if (was && asked !== 'them') say(t('backAgain'))
+    showAsk()
   }
   plate()
 }
@@ -611,21 +674,49 @@ function server(m: ServerMsg): void {
       theyLeft = false
       const color = m.you
       names = { me: m.names[color] || t('you'), foe: m.names[color === BLACK ? WHITE : BLACK] || t('opponent') }
+      const before = match?.game.moves.length ?? 0
       const running = match?.mode.kind === 'online' && match.me === color && !(match.end && !m.end)
-      if (running) match!.sync(m.layout, m.moves, m.end)
+      if (running) {
+        match!.sync(m.layout, m.moves, m.end)
+        refusedAt = -1
+        if (m.moves.length < before && !m.end) {
+          sound.stopVoice()
+          say(t('undoDone'))
+        } else if (asked && !m.undo) say(null)
+      }
       else {
         const c = conn!
-        const n = enter({ kind: 'online' }, color, m.layout, { send: (k, v) => c.send({ t: 'move', n: k, m: v }) })
+        const n = enter({ kind: 'online' }, color, m.layout, { send: (k, v) => {
+          const ok = c.send({ t: 'move', n: k, m: v })
+          if (ok) settle(true)
+          return ok
+        } })
         if (m.moves.length || m.end) n.sync(m.layout, m.moves, m.end)
-        else n.begin()
+        else {
+          n.begin()
+          drawn(color === BLACK)
+        }
       }
       iWant = m.rematch.me
       theyWant = m.rematch.them
+      setAsked(m.undo)
       away(m.claimIn)
       if (match?.end) current?.()
       break
     }
+    case 'undo':
+      setAsked('them')
+      sound.tap()
+      showAsk()
+      break
+    case 'undoNo':
+      if (asked !== 'me' || !match) break
+      refusedAt = match.game.moves.length
+      setAsked(null)
+      say(t('undoNo'))
+      break
     case 'move':
+      if (match && m.n === match.game.moves.length) settle(false)
       if (match && !match.receive(m.n, m.m, m.end)) conn?.resume()
       break
     case 'end':
@@ -741,7 +832,7 @@ addEventListener('keydown', (e) => {
   else if (e.code in GO) match.key({ go: stage.directionAt(GO[e.code]! * deg) })
   else if (e.code === 'Enter' || e.code === 'Space') match.key('enter')
   else if (e.code === 'Escape') match.key('escape')
-  else if (e.code === 'KeyU' || e.code === 'Backspace') match.undo()
+  else if (e.code === 'KeyU' || e.code === 'Backspace') takeBack()
   else return
   e.preventDefault()
 })

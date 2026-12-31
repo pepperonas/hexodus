@@ -14,6 +14,8 @@ Abalone-style marble game (never use that trademark in the UI, meta tags or imag
 
 - **Autopilot and move hint stay invisible**: no word in UI texts, help or protocol, no extra field in a message (`tests/server.test.ts`, e2e `cheat`, `hint`). They are documented in the README only.
 - Mode `local` (two players at one screen): `Match.me` is always the colour to move, `seat` the first player, `near` the colour at the bottom of the screen. Names belong to colours (`nameOf`). Both hidden helpers are off there (`alone()`).
+- Who begins: black always moves first, the colour is drawn for every game (`lot()` in `ui/draw.ts`, online `Rooms.start`); `Draw` only shows it. Browser tests fix the lot through `crypto.getRandomValues`.
+- Taking back online: `undo` → `undoAnswer` → both get a shortened `state`; any move settles an open question, one refusal per position (`Room.undo`). `backBy` (protocol.ts) says how many moves go back. The autopilot is paused meanwhile (`Match.pause`), else its move would answer.
 - `takeBoard()` in `main.ts` ends menu game and instructions before anybody else uses the stage; the picture tools must call `__hexodus.attract.stop()`.
 - Lava simulation: r temperature, g height, b speed, a distance to the nearest rift; the shore map keeps glow out from between columns. Rocks read its mipmaps for their light.
 - The plate's reflections are compressed in `board.ts` (`lights_fragment_end`): without that, the environment's light panels turn it light grey as soon as somebody turns the board. After changes to light or plate look from several sides (`rig.pose`).
