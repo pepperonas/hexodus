@@ -1,0 +1,587 @@
+import * as THREE from 'three'
+import { BokehPass } from 'three/addons/postprocessing/BokehPass.js'
+import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js'
+import { OutputPass } from 'three/addons/postprocessing/OutputPass.js'
+import { RenderPass } from 'three/addons/postprocessing/RenderPass.js'
+import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js'
+import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js'
+import { cellAt, CELLS, newGame, next, OFF, type Color, type Effect } from '../../../shared/game/index.ts'
+import { makeAbyss, type Abyss } from './abyss.ts'
+import { makeBoard, type Board } from './board.ts'
+import { Rig } from './camera.ts'
+import { APOTHEM, BOWL_DEPTH, cellAtPoint, edgeAt, LAVA_Y, MARBLE_R, REST_Y, VX, VZ, X, Z } from './coords.ts'
+import { shared } from './glsl.ts'
+import { ghostMaterial, marbleGeometry, marbleMaterial, type MarbleMat } from './marbles.ts'
+import { AutoQuality, firstGuess, QUALITY, type Quality, type QualitySetting } from './quality.ts'
+
+interface Marble {
+  mesh: THREE.Mesh<THREE.SphereGeometry, MarbleMat>
+  color: Color
+  cell: number
+  lift: number
+  tLift: number
+  tGlow: number
+  slot: number
+}
+type Job = (dt: number) => boolean
+
+export type StageSound = { hit(strength: number, x: number): void; roll(x: number): void; drop(): void; splash(): void }
+export type Mark = { cell: number; kind: 'target' | 'push' | 'strike' | 'hover' | 'last' | 'select' | 'cursor' }
+
+const COLORS: Record<Mark['kind'], [number, number, number, number]> = {
+  target: [1.0, 0.5, 0.12, 0.42],
+  push: [1.0, 0.09, 0.03, 0.85],
+  hover: [1.0, 0.72, 0.36, 1.15],
+  strike: [1.0, 0.12, 0.03, 1.6],
+  last: [0.55, 0.5, 0.48, 0.16],
+  select: [1.0, 0.62, 0.25, 0.8],
+  cursor: [0.75, 0.9, 1.0, 0.75],
+}
+/** Caps single glaring pixels (a lamp mirrored in polished stone), which the glow would blow up into a cloud. */
+const Limit = {
+  name: 'Limit',
+  uniforms: { tDiffuse: { value: null as THREE.Texture | null } },
+  vertexShader: 'varying vec2 vUv; void main() { vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
+  fragmentShader: 'uniform sampler2D tDiffuse; varying vec2 vUv; void main() { vec4 c = texture2D(tDiffuse, vUv); float m = max(c.r, max(c.g, c.b)); c.rgb *= min(1.0, 3.2 / max(m, 1e-4)); gl_FragColor = c; }',
+}
+const Vignette = {
+  name: 'Grade',
+  uniforms: { tDiffuse: { value: null as THREE.Texture | null }, uAspect: { value: 1 }, uTime: shared.uTime },
+  vertexShader: 'varying vec2 vUv; void main() { vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
+  fragmentShader: /* glsl */ `uniform sampler2D tDiffuse; uniform float uAspect, uTime; varying vec2 vUv;
+    void main() {
+      vec4 c = texture2D(tDiffuse, vUv);
+      vec2 d = (vUv - 0.5) * vec2(uAspect, 1.0) / max(uAspect, 1.0) * 2.0;
+      c.rgb *= 1.0 - 0.5 * smoothstep(0.45, 1.25, length(d));
+      float g = fract(sin(dot(vUv * 913.7 + fract(uTime), vec2(12.9898, 78.233))) * 43758.5453) - 0.5;
+      c.rgb += c.rgb * g * 0.045 + g * 0.0016;
+      gl_FragColor = c;
+    }`,
+}
+
+export class Stage {
+  readonly renderer: THREE.WebGLRenderer
+  readonly scene = new THREE.Scene()
+  readonly camera = new THREE.PerspectiveCamera(32, 1, 0.5, 260)
+  readonly rig = new Rig(this.camera)
+  private readonly board: Board
+  private readonly abyss: Abyss
+  private marbles: Marble[] = []
+  private readonly fxTarget = Array.from({ length: CELLS }, () => new THREE.Vector4())
+  private readonly ghosts: THREE.Mesh<THREE.SphereGeometry, THREE.ShaderMaterial>[] = []
+  private readonly jobs = new Set<Job>()
+  private readonly key: THREE.SpotLight
+  private readonly flash: THREE.PointLight
+  private composer: EffectComposer | null = null
+  private bokeh: BokehPass | null = null
+  private bloom: UnrealBloomPass | null = null
+  private grade: ShaderPass | null = null
+  quality: Quality = QUALITY.high
+  private auto: AutoQuality | null = null
+  private last = 0
+  private slowmo = 1
+  private tSlow = 1
+  private fireTarget = 1
+  private coldTarget = 0
+  reduced = matchMedia('(prefers-reduced-motion: reduce)').matches
+  sound: StageSound | null = null
+  /** Runs after every frame (labels that follow the scene, tests). */
+  onFrame: (() => void) | null = null
+  frames = 0
+  /** Set by the picture tools: the clock stands still between their steps. */
+  frozen = false
+
+  constructor(canvas: HTMLCanvasElement) {
+    const r = (this.renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' }))
+    r.toneMapping = THREE.ACESFilmicToneMapping
+    r.toneMappingExposure = 1.08
+    r.shadowMap.enabled = true
+    r.shadowMap.type = THREE.PCFShadowMap
+    this.scene.fog = new THREE.FogExp2(0x090403, 0.0215)
+
+    this.board = makeBoard()
+    this.scene.add(this.board.group)
+    this.abyss = makeAbyss()
+    this.scene.add(this.abyss.group)
+
+    const key = (this.key = new THREE.SpotLight(0xffe6cc, 820, 60, 0.36, 0.7, 2))
+    // far enough out that its mirror image never lies on the plate, whichever side one plays from
+    key.position.set(-14, 13, -8)
+    key.castShadow = true
+    key.shadow.camera.near = 11
+    key.shadow.camera.far = 31
+    key.shadow.bias = -0.0004
+    key.shadow.normalBias = 0.02
+    key.shadow.radius = 5
+    const rim = new THREE.DirectionalLight(0x7f9dff, 0.75)
+    rim.position.set(9, 4, -9)
+    const low = new THREE.HemisphereLight(0x10131f, 0x4a1505, 0.55)
+    this.flash = new THREE.PointLight(0xff6a1e, 0, 60, 1.6)
+    this.scene.add(key, key.target, rim, low, this.flash)
+    this.scene.environment = this.makeEnvironment()
+
+    for (let i = 0; i < 5; i++) {
+      const g = new THREE.Mesh(marbleGeometry(), ghostMaterial())
+      g.visible = false
+      this.scene.add(g)
+      this.ghosts.push(g)
+    }
+    this.setQuality('auto')
+    addEventListener('resize', () => this.resize())
+    this.resize()
+    r.setAnimationLoop((t) => this.loop(t))
+  }
+
+  /** A dark studio of our own: a warm softbox overhead, a cool strip behind, fire from below. */
+  private makeEnvironment(): THREE.Texture {
+    const s = new THREE.Scene()
+    const add = (w: number, h: number, c: [number, number, number], p: [number, number, number]) => {
+      const m = new THREE.Mesh(new THREE.PlaneGeometry(w, h), new THREE.MeshBasicMaterial({ color: new THREE.Color(...c), side: THREE.DoubleSide }))
+      m.position.set(...p)
+      m.lookAt(0, 0, 0)
+      s.add(m)
+    }
+    s.background = new THREE.Color(0.006, 0.006, 0.01)
+    add(5, 3.2, [9, 7.4, 5.6], [-4, 7.5, -3])
+    add(1.1, 7, [3.4, 3.2, 3.0], [7, 5, 3])
+    add(9, 0.9, [1.4, 2.2, 4.6], [3, 3.2, -9])
+    // the horizon burns: an unbroken band, brighter here and there
+    const band = new THREE.CylinderGeometry(10, 10, 3.4, 64, 6, true)
+    const col: number[] = []
+    const bp = band.attributes.position!
+    for (let i = 0; i < bp.count; i++) {
+      const an = Math.atan2(bp.getZ(i), bp.getX(i))
+      const v = Math.max(0, 1 - (bp.getY(i) + 1.7) / 3.4) ** 2 * (0.75 + 0.4 * Math.sin(an * 2 + 1) + 0.3 * Math.sin(an * 5))
+      col.push(1.5 * v, 0.3 * v, 0.04 * v)
+    }
+    band.setAttribute('color', new THREE.Float32BufferAttribute(col, 3))
+    const bandMesh = new THREE.Mesh(band, new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.DoubleSide }))
+    bandMesh.position.y = -3
+    s.add(bandMesh)
+    add(16, 16, [0.4, 0.065, 0.008], [0, -8, 0])
+    const p = new THREE.PMREMGenerator(this.renderer)
+    const t = p.fromScene(s, 0.02).texture
+    p.dispose()
+    return t
+  }
+
+  // ---- quality ----------------------------------------------------------------------------------------------------
+
+  setQuality(q: QualitySetting): void {
+    if (q === 'auto') {
+      this.auto = new AutoQuality(firstGuess(), (n) => this.apply(QUALITY[n]))
+      this.apply(QUALITY[this.auto.level])
+    } else {
+      this.auto = null
+      this.apply(QUALITY[q])
+    }
+  }
+
+  private apply(q: Quality): void {
+    this.quality = q
+    this.key.shadow.mapSize.set(q.shadow, q.shadow)
+    this.key.shadow.map?.dispose()
+    this.key.shadow.map = null
+    this.abyss.setDensity(q.embers)
+    for (const p of this.composer?.passes ?? []) p.dispose()
+    this.composer?.dispose()
+    this.composer = this.bokeh = this.bloom = this.grade = null
+    if (q.bloom) {
+      const target = new THREE.WebGLRenderTarget(4, 4, { type: THREE.HalfFloatType, samples: q.msaa })
+      const c = (this.composer = new EffectComposer(this.renderer, target))
+      c.addPass(new RenderPass(this.scene, this.camera))
+      if (q.dof) c.addPass((this.bokeh = new BokehPass(this.scene, this.camera, { focus: 14, aperture: 0.00055, maxblur: 0.0055 })))
+      c.addPass(new ShaderPass(Limit))
+      c.addPass((this.bloom = new UnrealBloomPass(new THREE.Vector2(4, 4), 0.3, 0.55, 1.0)))
+      c.addPass((this.grade = new ShaderPass(Vignette)))
+      c.addPass(new OutputPass())
+    }
+    this.resize()
+  }
+
+  resize(): void {
+    const w = innerWidth
+    const h = innerHeight
+    const ratio = Math.min(devicePixelRatio || 1, this.quality.ratio)
+    this.renderer.setPixelRatio(ratio)
+    this.renderer.setSize(w, h, false)
+    this.composer?.setPixelRatio(ratio)
+    this.composer?.setSize(w, h)
+    // the glow needs no fine picture: half the pixels, the same look
+    this.bloom?.setSize((w * ratio) / 2, (h * ratio) / 2)
+    if (this.grade) this.grade.uniforms.uAspect!.value = w / h
+    const px = h * ratio
+    this.abyss.group.traverse((o) => {
+      const u = ((o as THREE.Points).material as THREE.ShaderMaterial | undefined)?.uniforms?.uPx
+      if (u) u.value = px
+    })
+  }
+
+  // ---- marbles ----------------------------------------------------------------------------------------------------
+
+  /** Puts the marbles where the position says, at once. */
+  setBoard(b: Uint8Array): void {
+    this.jobs.clear()
+    this.tSlow = this.slowmo = 1
+    this.fireTarget = 1
+    this.coldTarget = 0
+    this.rig.focus(null)
+    for (const m of this.marbles) {
+      this.scene.remove(m.mesh)
+      m.mesh.material.dispose()
+    }
+    this.marbles = []
+    let k = 1
+    for (let c = 0; c < CELLS; c++) {
+      if (!b[c]) continue
+      const color = b[c] as Color
+      const mesh = new THREE.Mesh(marbleGeometry(), marbleMaterial(color))
+      mesh.castShadow = true
+      mesh.receiveShadow = true
+      mesh.position.set(X[c]!, REST_Y, Z[c]!)
+      mesh.quaternion.setFromEuler(new THREE.Euler(k * 1.7, k * 2.9, k * 0.8))
+      this.scene.add(mesh)
+      this.marbles.push({ mesh, color, cell: c, lift: 0, tLift: 0, tGlow: 0, slot: k - 1 })
+      k++
+    }
+  }
+
+  /** The board behind the menu: a game in full swing. */
+  showcase(): void {
+    const g = newGame()
+    const b = g.board.slice()
+    b.fill(0)
+    const put = (cells: string, c: Color) => cells.split(' ').forEach((n) => (b[cellAt(Number(n[1]) - 5, 4 - 'ABCDEFGHI'.indexOf(n[0]!))] = c))
+    put('E5 E6 D4 D5 F6 F7 C4 D6 E4 G7 C3', 1)
+    put('E7 E8 F8 G6 H7 G8 D7 C5 F5 B3 H8 B4', 2)
+    this.setBoard(b)
+    this.setMarks([])
+    this.setGhosts([])
+  }
+
+  /** The marbles drop in one after another at the start of a game. */
+  intro(): void {
+    if (this.reduced) return
+    this.marbles.forEach((m, i) => {
+      const y0 = 5 + (i % 7) * 0.35
+      let t = -((X[m.cell]! + 5) * 0.045 + (m.color === 1 ? 0 : 0.12))
+      m.mesh.position.y = y0
+      m.mesh.visible = false
+      let landed = false
+      this.jobs.add((dt) => {
+        t += dt
+        if (t < 0) return true
+        m.mesh.visible = true
+        const y = y0 - 0.5 * 26 * t * t
+        if (y > REST_Y && !landed) {
+          m.mesh.position.y = y
+          return true
+        }
+        if (!landed) {
+          landed = true
+          t = 0
+          this.sound?.hit(0.25, X[m.cell]! / 5)
+          if (i % 5 === 0) this.board.pulse(X[m.cell]!, Z[m.cell]!, 0.5)
+        }
+        m.mesh.position.y = REST_Y + Math.abs(Math.sin(t * 16)) * 0.16 * Math.exp(-t * 9)
+        return t < 0.6
+      })
+    })
+  }
+
+  /** Height of a rolling marble's centre: down in a bowl, up on the ridge between two. */
+  private static ride(p: number): number {
+    return REST_Y + (BOWL_DEPTH + 0.0) * Math.sin(Math.PI * p) ** 2 * 0.92
+  }
+
+  /** Plays a move; resolves when the board is at rest again (a falling marble may still be on its way). */
+  move(e: Effect): Promise<void> {
+    const at = new Map(this.marbles.map((m) => [m.cell, m]))
+    const steps = [...e.own, ...e.pushed].map((s) => ({ ...s, m: at.get(s.from)! })).filter((s) => s.m)
+    const dx = VX[e.dir]!
+    const dz = VZ[e.dir]!
+    const axis = new THREE.Vector3(dz, 0, -dx)
+    const pushed = e.pushed.length
+    const T = this.reduced ? 0.3 : pushed ? 0.52 : 0.42
+    const own = e.own.length
+    const heavy = pushed ? 1 : 0.35
+    if (e.captured && !this.reduced) {
+      const f = steps.at(-1)!
+      this.rig.focus(new THREE.Vector3(X[f.from]! + dx, 0, Z[f.from]! + dz), innerWidth < innerHeight ? 0.03 : 0.12)
+    }
+    return new Promise((done) => {
+      let left = steps.length
+      const finish = () => {
+        if (--left === 0) done()
+      }
+      this.sound?.roll(X[steps[0]!.from]! / 5)
+      steps.forEach((s, i) => {
+        const { m } = s
+        const foe = i >= own
+        const falls = s.to === OFF
+        // the column closes up first, then the push runs through it marble by marble
+        const delay = e.inline ? (foe ? 0.07 + (i - own) * 0.035 : i * 0.012) : i * 0.03
+        let t = -delay
+        let p0 = 0
+        let struck = false
+        const x0 = X[s.from]!
+        const z0 = Z[s.from]!
+        m.cell = s.to
+        m.tLift = 0
+        m.tGlow = 0
+        const q = new THREE.Quaternion()
+        this.jobs.add((dt) => {
+          t += dt
+          if (t < 0) return true
+          if (!struck) {
+            struck = true
+            if (foe) {
+              this.sound?.hit(1, x0 / 5)
+              this.board.pulse(x0 - dx * 0.5, z0 - dz * 0.5, 1)
+              this.abyss.burst(new THREE.Vector3(x0 - dx * 0.5, REST_Y + 0.1, z0 - dz * 0.5), 10, 1.7, 0.9)
+              this.rig.shake = this.reduced ? 0 : Math.max(this.rig.shake, 0.35)
+            }
+          }
+          const u = Math.min(1, t / T)
+          // a push starts hard and is braked by the bowl; a plain move starts softly
+          const p = foe ? 1 - (1 - u) ** 2.4 : u * u * (3 - 2 * u)
+          const d = p - p0
+          p0 = p
+          m.mesh.position.set(x0 + dx * p, falls ? REST_Y + BOWL_DEPTH * Math.min(1, p * 2) : Stage.ride(p) + m.lift * (1 - p), z0 + dz * p)
+          m.mesh.quaternion.premultiply(q.setFromAxisAngle(axis, d / MARBLE_R))
+          if (falls && u >= 0.55) {
+            this.fall(m, new THREE.Vector3(dx, 0, dz), axis)
+            finish()
+            return false
+          }
+          if (u < 1) return true
+          m.mesh.position.set(X[s.to]!, REST_Y, Z[s.to]!)
+          this.sound?.hit(0.22 * heavy + 0.08, X[s.to]! / 5)
+          if (i === 0) this.board.pulse(X[s.to]!, Z[s.to]!, 0.25 + 0.2 * heavy)
+          finish()
+          return false
+        })
+      })
+    })
+  }
+
+  /** Over the edge: rolls on, tips, and falls into the lava. */
+  private fall(m: Marble, dir: THREE.Vector3, axis: THREE.Vector3): void {
+    const v = dir.clone().multiplyScalar(1.7)
+    const q = new THREE.Quaternion()
+    let tipping = 0
+    if (!this.reduced) this.tSlow = 0.3
+    let t = 0
+    this.sound?.drop()
+    this.jobs.add((dt) => {
+      t += dt
+      const p = m.mesh.position
+      const reach = Math.hypot(p.x, p.z)
+      const edge = edgeAt(Math.atan2(p.z, p.x), APOTHEM) + 0.07
+      if (reach > edge) {
+        // the corner of the plate pushes it out while gravity takes it
+        tipping += dt
+        v.y -= 9.8 * dt * Math.min(1, 0.45 + tipping * 5)
+        v.x *= 1 - 0.5 * dt
+        v.z *= 1 - 0.5 * dt
+      }
+      p.addScaledVector(v, dt)
+      if (reach > edge && reach < edge + MARBLE_R) p.y = Math.min(p.y, Math.sqrt(Math.max(0, MARBLE_R ** 2 - (reach - edge) ** 2)) + 0.01)
+      m.mesh.quaternion.premultiply(q.setFromAxisAngle(axis, (v.length() * dt) / MARBLE_R * (p.y < -1 ? 0.35 : 1)))
+      m.mesh.material.glow.value = Math.min(1.2, m.mesh.material.glow.value + dt * (p.y < -2 ? 0.9 : 0))
+      if (p.y < -1.6 && this.tSlow < 1) {
+        this.tSlow = 1
+        this.rig.focus(null)
+      }
+      if (p.y > LAVA_Y) return true
+      this.abyss.splash(p.x, p.z)
+      this.sound?.splash()
+      this.flash.position.set(p.x, LAVA_Y + 5, p.z)
+      this.flash.intensity = 900
+      this.board.pulse(0, 0, 1.3)
+      if (!this.reduced) this.rig.shake = 0.8
+      this.scene.remove(m.mesh)
+      m.mesh.material.dispose()
+      this.marbles = this.marbles.filter((x) => x !== m)
+      return false
+    })
+  }
+
+  // ---- marks ------------------------------------------------------------------------------------------------------
+
+  setMarks(marks: readonly Mark[]): void {
+    for (const f of this.fxTarget) f.w = 0
+    const rank = { last: 0, target: 1, select: 2, push: 3, hover: 4, strike: 5, cursor: 6 }
+    for (const m of [...marks].sort((a, b) => rank[a.kind] - rank[b.kind])) if (m.cell < CELLS) this.fxTarget[m.cell]!.set(...COLORS[m.kind])
+  }
+
+  setSelected(cells: readonly number[], glow: readonly number[] = []): void {
+    for (const m of this.marbles) {
+      m.tLift = cells.includes(m.cell) ? 0.13 : 0
+      m.tGlow = cells.includes(m.cell) ? 0.9 : glow.includes(m.cell) ? 0.35 : 0
+    }
+  }
+
+  setGhosts(cells: readonly number[], hot = false): void {
+    this.ghosts.forEach((g, i) => {
+      const c = cells[i]
+      g.userData.on = c !== undefined
+      if (c === undefined) return
+      g.position.set(X[c]!, REST_Y, Z[c]!)
+      ;(g.material.uniforms.uColor!.value as THREE.Color).setRGB(1, hot ? 0.28 : 0.6, hot ? 0.1 : 0.25)
+    })
+  }
+
+  // ---- picking ----------------------------------------------------------------------------------------------------
+
+  private readonly ray = new THREE.Raycaster()
+  private readonly plane = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0)
+  /** What lies under a screen point: the marble hit first, else the cell; and the point on the plate. */
+  pick(px: number, py: number): { cell: number; x: number; z: number } {
+    this.ray.setFromCamera(new THREE.Vector2((px / innerWidth) * 2 - 1, 1 - (py / innerHeight) * 2), this.camera)
+    const p = new THREE.Vector3()
+    let best: { cell: number; d: number } | null = null
+    for (const m of this.marbles) {
+      if (m.cell >= CELLS) continue
+      const s = new THREE.Sphere(m.mesh.position, MARBLE_R * 1.08)
+      if (this.ray.ray.intersectSphere(s, p)) {
+        const d = p.distanceTo(this.camera.position)
+        if (!best || d < best.d) best = { cell: m.cell, d }
+      }
+    }
+    if (!this.ray.ray.intersectPlane(this.plane, p)) return { cell: OFF, x: 99, z: 99 }
+    return { cell: best?.cell ?? cellAtPoint(p.x, p.z), x: p.x, z: p.z }
+  }
+  /** Screen position of a cell (the guide's finger, the tests). */
+  screen(cell: number): { x: number; y: number } {
+    const v = new THREE.Vector3(X[cell]!, REST_Y, Z[cell]!).project(this.camera)
+    return { x: ((v.x + 1) / 2) * innerWidth, y: ((1 - v.y) / 2) * innerHeight }
+  }
+  cellPos(cell: number): { x: number; z: number } {
+    return { x: X[cell]!, z: Z[cell]! }
+  }
+  /** The neighbouring cell in a screen direction; the cell itself at the rim. */
+  neighbour(cell: number, angle: number): number {
+    const n = next(cell, this.directionAt(angle))
+    return n === OFF ? cell : n
+  }
+  /** The board direction (0–5) that points most nearly to a screen angle (0 = right, counter-clockwise). */
+  directionAt(angle: number): number {
+    let best = 0
+    let top = -9
+    const a = this.screen(30)
+    for (let d = 0; d < 6; d++) {
+      const v = new THREE.Vector3(X[30]! + VX[d]!, REST_Y, Z[30]! + VZ[d]!).project(this.camera)
+      const sx = ((v.x + 1) / 2) * innerWidth - a.x
+      const sy = a.y - ((1 - v.y) / 2) * innerHeight
+      const s = (sx * Math.cos(angle) + sy * Math.sin(angle)) / Math.hypot(sx, sy)
+      if (s > top) {
+        top = s
+        best = d
+      }
+    }
+    return best
+  }
+
+  // ---- the end ----------------------------------------------------------------------------------------------------
+
+  /** Victory: fire rises and the winner's marbles float. Defeat: the fire goes out. */
+  outcome(winner: Color | null, mine: boolean): void {
+    if (winner === null) {
+      this.fireTarget = 0.55
+      return
+    }
+    this.fireTarget = mine ? 1.22 : 0.22
+    this.coldTarget = mine ? 0 : 0.85
+    if (mine) for (let i = 0; i < 5; i++) setTimeout(() => {
+      this.board.pulse(0, 0, 0.8)
+      this.abyss.burst(new THREE.Vector3((Math.random() - 0.5) * 7, 0.4, (Math.random() - 0.5) * 6), 55, 5, 1.7)
+    }, i * 420)
+    if (this.reduced) return
+    for (const m of this.marbles) {
+      if (m.color !== winner || m.cell >= CELLS) continue
+      let t = -Math.hypot(X[m.cell]!, Z[m.cell]!) * 0.12 - 0.2
+      const x0 = X[m.cell]!
+      const z0 = Z[m.cell]!
+      const q = new THREE.Quaternion()
+      const ax = new THREE.Vector3(z0 + 0.1, 0.6, -x0).normalize()
+      this.jobs.add((dt) => {
+        t += dt
+        if (t < 0) return true
+        const k = 1 - Math.exp(-t * 0.9)
+        m.mesh.position.set(x0, REST_Y + k * (0.75 + 0.3 * Math.sin(t * 1.3 + x0 + z0)), z0)
+        m.mesh.quaternion.premultiply(q.setFromAxisAngle(ax, dt * 0.7 * k))
+        m.tGlow = k * (mine ? 0.45 : 0.25)
+        return true
+      })
+    }
+  }
+
+  // ---- frame ------------------------------------------------------------------------------------------------------
+
+  private loop(now: number): void {
+    const ms = this.last ? now - this.last : 16
+    this.last = now
+    if (this.frozen) return
+    this.auto?.frame(ms)
+    this.step(Math.min(0.05, ms / 1000))
+    this.draw()
+  }
+
+  /** Advances the scene by `real` seconds. */
+  step(real: number): void {
+    this.slowmo += (this.tSlow - this.slowmo) * (1 - Math.exp(-real * 9))
+    const dt = real * this.slowmo
+    shared.uTime.value += real * (0.35 + 0.65 * this.slowmo)
+    shared.uFire.value += (this.fireTarget - shared.uFire.value) * (1 - Math.exp(-real * 1.6))
+    shared.uCold.value += (this.coldTarget - shared.uCold.value) * (1 - Math.exp(-real * 1.2))
+    for (const j of [...this.jobs]) if (!j(dt)) this.jobs.delete(j)
+    const k = 1 - Math.exp(-real * 14)
+    for (const v of this.board.marbles) v.w = 0
+    for (const m of this.marbles) {
+      const before = m.lift
+      m.lift += (m.tLift - m.lift) * k
+      if (m.cell < CELLS) {
+        if (Math.abs(m.lift - before) > 1e-5 || m.tLift) m.mesh.position.y += m.lift - before
+        const g = m.mesh.material.glow
+        g.value += (m.tGlow - g.value) * k
+      }
+      this.board.marbles[m.slot]!.set(m.mesh.position.x, m.mesh.position.y, m.mesh.position.z, m.mesh.visible ? 1 : 0)
+    }
+    this.board.fx.forEach((f, i) => {
+      const t = this.fxTarget[i]!
+      if (t.w > 0) {
+        if (f.w < 0.02) f.set(t.x, t.y, t.z, f.w)
+        f.x += (t.x - f.x) * k
+        f.y += (t.y - f.y) * k
+        f.z += (t.z - f.z) * k
+      }
+      f.w += (t.w - f.w) * k
+    })
+    for (const g of this.ghosts) {
+      const u = g.material.uniforms.uAlpha!
+      u.value += ((g.userData.on ? 1 : 0) - u.value) * k
+      g.visible = u.value > 0.01
+    }
+    this.scene.environmentIntensity = 1 - 0.45 * shared.uCold.value
+    this.flash.intensity *= Math.exp(-real * 3.2)
+    this.abyss.update(dt)
+    ;(this.scene.fog as THREE.FogExp2).density = 0.0215 * Math.min(1, 15 / this.rig.distance)
+    this.rig.update(real, shared.uTime.value, innerWidth, innerHeight)
+  }
+
+  draw(): void {
+    if (this.bokeh) {
+      this.bokeh.enabled = (this.rig.menu || this.slowmo < 0.9) && !this.reduced
+      ;(this.bokeh.uniforms as Record<string, THREE.IUniform>).focus!.value = this.rig.distance - 0.5
+    }
+    if (this.composer) this.composer.render()
+    else this.renderer.render(this.scene, this.camera)
+    this.frames++
+    this.onFrame?.()
+  }
+
+  get busy(): boolean {
+    return this.jobs.size > 0
+  }
+}

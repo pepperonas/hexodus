@@ -1,0 +1,623 @@
+import { BLACK, WHITE, type Color } from '../../shared/game/index.ts'
+import { LEVELS, type Level } from '../../shared/ai/levels.ts'
+import { CODE_LENGTH, isCode, type End, type ServerMsg } from '../../shared/net/index.ts'
+import { Sound } from './audio.ts'
+import { onLongPress } from './cheat.ts'
+import { lessons } from './guide.ts'
+import { getLang, setLang, t, type Key, type Lang } from './i18n.ts'
+import { Match, type MatchEvents, type Mode } from './match.ts'
+import { Connection, ROOM_KEY } from './net/connection.ts'
+import { BUILD } from './net/version.ts'
+import type { QualitySetting } from './render/quality.ts'
+import { Stage } from './render/stage.ts'
+import { load, save } from './store.ts'
+import { h, icon } from './ui/dom.ts'
+
+const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T
+const canvas = $<HTMLCanvasElement>('view')
+const panel = $('panel')
+const hud = $('hud')
+const coach = $('coach')
+const plates = { me: $('me'), foe: $('foe') }
+const S = load()
+setLang(S.lang)
+
+const sound = new Sound()
+sound.set(S.volume, S.muted)
+const stage = new Stage(canvas)
+stage.sound = sound
+stage.setQuality(S.quality)
+
+let match: Match | null = null
+let names: { me: string; foe: string } = { me: '', foe: '' }
+let foeAway = false
+
+// ---- panels ---------------------------------------------------------------------------------------------------------
+
+let current: (() => void) | null = null
+function show(render: () => void): void {
+  current = render
+  panel.hidden = false
+  panel.className = ''
+  panel.scrollTop = 0
+  render()
+  layout()
+}
+function hide(): void {
+  current = null
+  panel.hidden = true
+  panel.replaceChildren()
+  layout()
+  canvas.focus({ preventScroll: true })
+}
+const sheet = (...kids: Parameters<typeof h>[2][]) => panel.replaceChildren(h('div', { class: 'sheet' }, ...kids))
+const btn = (k: Key, fn: () => void, hot = false) => h('button', { class: hot ? 'btn hot' : 'btn', type: 'button', onclick: () => (sound.unlock(), sound.tap(), fn()) }, t(k))
+const link = (k: Key, fn: () => void) => h('button', { class: 'link', type: 'button', onclick: () => (sound.unlock(), sound.tap(), fn()) }, t(k))
+function seg<T extends string>(label: Key, items: readonly (readonly [T, string])[], value: T, pick: (v: T) => void) {
+  const box = h('div', { class: 'seg' }, ...items.map(([v, text]) => h('button', { type: 'button', 'aria-pressed': String(v === value), onclick: (e: Event) => {
+    for (const b of box.children) b.setAttribute('aria-pressed', String(b === e.currentTarget))
+    sound.tap()
+    pick(v)
+  } }, text)))
+  return h('fieldset', { class: 'field' }, h('legend', {}, t(label)), box)
+}
+const set = <K extends keyof typeof S>(k: K, v: (typeof S)[K]) => {
+  S[k] = v
+  save(S)
+}
+
+/** Tells the camera which part of the screen is free. */
+function layout(): void {
+  const w = innerWidth
+  const ht = innerHeight
+  const tall = w <= 760 && ht > w
+  const inset = { top: 0, bottom: 0, left: 0, right: 0 }
+  if (stage.rig.menu || !panel.hidden) {
+    if (tall) inset.bottom = ht * 0.5
+    else inset.left = Math.min(w * 0.42, 560)
+  } else if (match) {
+    if (tall) {
+      inset.top = 150
+      inset.bottom = match.mode.kind === 'guide' ? 210 : 96
+    } else if (match.mode.kind === 'guide') {
+      if (ht < 520) inset.left = 290
+      else inset.bottom = 170
+      inset.top = 20
+    } else {
+      inset.top = 16
+      inset.bottom = 20
+      if (w / ht < 1.6 && ht > 520) inset.bottom = 96
+    }
+  }
+  stage.rig.inset = inset
+}
+addEventListener('resize', layout)
+
+function home(): void {
+  leaveMatch()
+  show(() =>
+    sheet(
+      h('p', { class: 'mark' }, 'Hex', h('i', {}, 'odus')),
+      h('p', { class: 'lead' }, t('tagline')),
+      h('div', { class: 'stack' }, btn('playAi', () => show(aiMenu), true), btn('playOnline', () => show(onlineMenu))),
+      h('div', { class: 'links' }, link('guide', () => startGuide()), link('settings', () => show(settings)), installEvent && link('install', install), h('a', { class: 'link', href: './impressum.html' }, t('imprint')), h('a', { class: 'link', href: './datenschutz.html' }, t('privacy'))),
+    ),
+  )
+}
+
+function aiMenu(): void {
+  const about = h('p', { class: 'about', 'aria-live': 'polite' })
+  const tell = () => about.replaceChildren(h('b', {}, t(`l${S.level}` as Key)), h('span', {}, t(`d${S.level}` as Key)))
+  tell()
+  const heat = h('div', { class: 'heat' }, ...LEVELS.map((l) => h('button', { type: 'button', 'aria-pressed': String(l === S.level), 'aria-label': `${l}: ${t(`l${l}` as Key)}`, onclick: (e: Event) => {
+    for (const b of heat.children) b.setAttribute('aria-pressed', String(b === e.currentTarget))
+    set('level', l)
+    sound.tap()
+    tell()
+  } }, String(l))))
+  sheet(
+    h('h1', {}, t('playAi')),
+    h('p', {}, t('blackFirst')),
+    h('fieldset', { class: 'field' }, h('legend', {}, t('level')), heat, about),
+    seg('stone', [['black', t('black')], ['white', t('white')], ['random', t('random')]] as const, S.stone, (v) => set('stone', v)),
+    seg('layout', [['daisy', t('daisy')], ['classic', t('classic')]] as const, S.layout, (v) => set('layout', v)),
+    h('div', { class: 'stack' }, btn('start', startAi, true)),
+    h('div', { class: 'links' }, link('back', home)),
+  )
+}
+
+function settings(): void {
+  sheet(
+    h('h1', {}, t('settings')),
+    h('p', {}),
+    seg('quality', (['auto', 'low', 'medium', 'high', 'ultra'] as const).map((q) => [q, t(q)] as const), S.quality, (q: QualitySetting) => {
+      set('quality', q)
+      stage.setQuality(q)
+    }),
+    h('div', { class: 'field' }, h('label', { for: 'vol' }, t('volume')), h('input', { id: 'vol', type: 'range', min: '0', max: '1', step: '0.05', value: String(S.muted ? 0 : S.volume), oninput: (e: Event) => {
+      const v = Number((e.target as HTMLInputElement).value)
+      if (v > 0) set('volume', v)
+      set('muted', v === 0)
+      sound.unlock()
+      sound.set(S.volume, S.muted)
+    }, onchange: () => sound.hit(0.8, 0) })),
+    seg('language', [['de', 'Deutsch'], ['en', 'English']] as const, getLang(), (l: Lang) => {
+      set('lang', l)
+      setLang(l)
+      labels()
+      settings()
+    }),
+    h('div', { class: 'links' }, link('back', home)),
+  )
+}
+
+// ---- toast ----------------------------------------------------------------------------------------------------------
+
+const toast = $('toast')
+let toastTimer: ReturnType<typeof setTimeout> | undefined
+/** `ms` 0: stays until replaced or closed. */
+function say(text: string | null, ms = 4000, action?: { k: Key; fn: () => void }, action2?: { k: Key; fn: () => void }): void {
+  clearTimeout(toastTimer)
+  toast.hidden = text === null
+  if (text === null) return
+  const b = (a?: { k: Key; fn: () => void }) => a && h('button', { class: 'btn', type: 'button', onclick: () => (say(null), a.fn()) }, t(a.k))
+  toast.replaceChildren(h('span', {}, text), ...[b(action), b(action2)].filter((x) => x !== undefined))
+  if (ms) toastTimer = setTimeout(() => (toast.hidden = true), ms)
+}
+
+// ---- in the game ----------------------------------------------------------------------------------------------------
+
+const tools = $('tools')
+let undoBtn: HTMLButtonElement
+let soundBtn: HTMLButtonElement
+function labels(): void {
+  canvas.setAttribute('aria-label', t('board'))
+  const tool = (ic: Parameters<typeof icon>[0], k: Key, fn: () => void) => h('button', { class: 'tool', type: 'button', title: t(k), 'aria-label': t(k), onclick: () => (sound.unlock(), fn()) }, icon(ic))
+  const mute = () => {
+    set('muted', !S.muted)
+    sound.set(S.volume, S.muted)
+    labels()
+    plate()
+  }
+  undoBtn = tool('undo', 'undo', () => match?.undo())
+  soundBtn = tool(S.muted ? 'mute' : 'sound', S.muted ? 'soundOff' : 'sound', mute)
+  const quit = () => {
+    if (!match || match.end || match.mode.kind === 'guide' || !match.game.moves.length) return home()
+    say(t(match.mode.kind === 'online' ? 'leaveSure' : 'resignSure'), 0, { k: 'yes', fn: home }, { k: 'no', fn: () => {} })
+  }
+  tools.replaceChildren(tool('menu', 'menu', quit), undoBtn, tool('camera', 'camera', () => stage.rig.reset()), soundBtn)
+}
+
+/** Redraws both name plates. Their elements stay: a finger may be resting on one. */
+function plate(): void {
+  if (!match) return
+  const g = match.game
+  for (const who of ['me', 'foe'] as const) {
+    const el = plates[who]
+    const color: Color = who === 'me' ? match.me : match.foe
+    if (!el.firstChild) el.append(h('span', { class: 'stone' }), h('span', { class: 'who' }, h('i', { class: 'dot' }), h('b'), h('small')), h('span', { class: 'pips' }, ...Array.from({ length: 6 }, () => h('i', { class: 'pip' }))))
+    const turn = !match.end && g.turn === color
+    el.classList.toggle('turn', turn)
+    el.querySelector('.stone')!.className = `stone ${color === BLACK ? 'black' : 'white'}`
+    el.querySelector('b')!.textContent = names[who]
+    el.querySelector('small')!.textContent = who === 'foe' && foeAway ? t('offline') : turn ? t(who === 'me' ? 'yourTurn' : 'thinks') : ''
+    const dot = el.querySelector('.dot')!
+    dot.classList.toggle('off', who === 'foe' && foeAway)
+    dot.classList.toggle('on', who === 'me' && match.auto)
+    // the pips count what this side has pushed over
+    const taken = g.lost[color === BLACK ? WHITE : BLACK]
+    el.querySelectorAll('.pip').forEach((p, i) => p.classList.toggle('full', i < taken))
+    el.setAttribute('aria-label', `${names[who]}: ${taken} / 6`)
+  }
+  undoBtn.hidden = match.mode.kind !== 'ai'
+  undoBtn.disabled = !match.canUndo
+}
+onLongPress(plates.me, () => {
+  if (!match || match.end || match.mode.kind === 'guide') return
+  match.setAuto(!match.auto)
+  navigator.vibrate?.(match.auto ? [35] : [20, 60, 20])
+  plate()
+})
+
+function leaveMatch(): void {
+  match?.dispose()
+  match = null
+  foeAway = false
+  say(null)
+  if (conn) {
+    conn.send({ t: 'leave' })
+    conn.close()
+    conn = null
+  }
+  hud.hidden = true
+  hud.className = ''
+  coach.hidden = true
+  if (!stage.rig.menu) {
+    stage.rig.menu = true
+    stage.showcase()
+  }
+  layout()
+}
+
+function enter(mode: Mode, me: Color, layoutName: typeof S.layout, ev: Partial<MatchEvents>, start?: Match['game']): Match {
+  match?.dispose()
+  const m = (match = new Match(stage, mode, me, layoutName, { update: () => plate(), end: ended, send: () => true, select: () => sound.select(), ...ev }, start))
+  stage.rig.menu = false
+  hud.hidden = false
+  hud.className = mode.kind === 'guide' ? 'guide' : ''
+  hide()
+  plate()
+  return m
+}
+
+function startAi(): void {
+  const me = S.stone === 'random' ? (Math.random() < 0.5 ? BLACK : WHITE) : S.stone === 'black' ? BLACK : WHITE
+  names = { me: S.name || t('you'), foe: t(`l${S.level}` as Key) }
+  foeAway = false
+  enter({ kind: 'ai', level: S.level as Level }, me, S.layout, {}).begin()
+}
+
+const WHY: Record<End['reason'], [Key, Key]> = { goal: ['winGoal', 'loseGoal'], resign: ['resignWin', 'resignLose'], away: ['awayWin', 'awayLose'], repetition: ['repetition', 'repetition'], quiet: ['quiet', 'quiet'] }
+let theyLeft = false
+let theyWant = false
+let iWant = false
+function ended(e: End): void {
+  if (!match) return
+  const m = match
+  const won = e.winner === m.me
+  sound.finale(e.winner === null ? null : won)
+  $('live').textContent = t(e.winner === null ? 'draw' : won ? 'win' : 'lose')
+  hud.hidden = true
+  show(() => {
+    const online = m.mode.kind === 'online'
+    const again = online
+      ? theyLeft
+        ? h('p', {}, t('left'))
+        : iWant
+          ? h('p', {}, t('rematchSent'))
+          : btn('rematch', () => {
+              iWant = true
+              conn?.send({ t: 'rematch' })
+              current?.()
+            }, true)
+      : btn('again', startAi, true)
+    sheet(
+      h('div', { class: `end ${e.winner === null ? '' : won ? 'won' : 'lost'}` },
+        h('h1', {}, t(e.winner === null ? 'draw' : won ? 'win' : 'lose')),
+        h('p', {}, t(WHY[e.reason][won || e.winner === null ? 0 : 1])),
+        h('p', { class: 'score' }, `${names.me} `, h('b', {}, String(m.game.lost[m.foe])), ' : ', h('b', {}, String(m.game.lost[m.me])), ` ${names.foe}`),
+        online && theyWant && !iWant && !theyLeft && h('p', {}, t('rematchAsk')),
+        h('div', { class: 'stack' }, again, btn('menu', home)),
+        h('div', { class: 'links' }, link('look', () => {
+          hide()
+          hud.hidden = false
+          plate()
+        })),
+      ),
+    )
+  })
+}
+
+// ---- guide ----------------------------------------------------------------------------------------------------------
+
+function startGuide(step = 0): void {
+  const all = lessons()
+  const l = all[step]
+  if (!l) return
+  let solved = false
+  const m = enter({ kind: 'guide' }, BLACK, 'daisy', {
+    guide: (e) => {
+      if (l.ok(e)) solved = true
+      else say(t('gNot'))
+      return solved
+    },
+    update: () => {
+      if (!solved || !m || m.game.turn === BLACK) return
+      solved = false
+      say(null)
+      setTimeout(() => {
+        if (match !== m) return
+        if (step + 1 < all.length) return startGuide(step + 1)
+        coach.replaceChildren(h('h2', {}, t('gDone')), h('div', { class: 'row' }, link('menu', home), btn('gPlay', () => {
+          set('level', 1)
+          startAi()
+        }, true)))
+      }, step + 1 < all.length ? 1300 : 3200)
+    },
+  }, l.game)
+  coach.hidden = false
+  coach.replaceChildren(h('div', { class: 'row' }, h('span', {}, `${t('step')} ${step + 1} / ${all.length}`), link('skip', home)), h('h2', {}, t(l.title)), h('p', {}, t(l.text)))
+  layout()
+  m.begin()
+}
+
+// ---- online ---------------------------------------------------------------------------------------------------------
+
+let conn: Connection | null = null
+let waitingCode: string | null = null
+
+function connect(): Connection {
+  conn?.close()
+  const c = (conn = new Connection({
+    url: `${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}/ws`,
+    socket: (u) => new WebSocket(u) as unknown as import('./net/connection.ts').WebSocketLike,
+    now: () => performance.now(),
+    setTimeout: (f, ms) => setTimeout(f, ms),
+    clearTimeout: (x) => clearTimeout(x as number),
+  }))
+  c.on((m) => conn === c && server(m))
+  c.onStatus((s) => {
+    if (conn !== c) return
+    if (s === 'lost' && (match || waitingCode)) say(t('lost'), 0)
+    if (s === 'open' && toast.textContent === t('lost')) say(null)
+  })
+  return c
+}
+/** Sends once the socket is open; gives up after a few seconds. */
+function whenOpen(c: Connection, fn: () => void): void {
+  if (c.status === 'open') return fn()
+  const off = c.onStatus((s) => {
+    if (s !== 'open') return
+    off()
+    clearTimeout(tm)
+    fn()
+  })
+  const tm = setTimeout(() => {
+    off()
+    if (conn !== c) return
+    c.close()
+    conn = null
+    failed('errConnect')
+  }, 7000)
+}
+let error: Key | null = null
+function failed(k: Key): void {
+  error = k
+  waitingCode = null
+  show(onlineMenu)
+}
+const invite = () => `${location.origin}${location.pathname}?room=${waitingCode}`
+
+const nameField = () => h('div', { class: 'field' }, h('label', { for: 'nick' }, t('name')), h('input', { id: 'nick', type: 'text', maxLength: 16, autocomplete: 'nickname', placeholder: t('namePh'), value: S.name, oninput: (e: Event) => set('name', (e.target as HTMLInputElement).value.trim()) }))
+const errorBox = () => {
+  const k = error
+  error = null
+  return k && h('div', { class: 'err', role: 'alert' }, t(k), k === 'errVersion' && h('div', { class: 'links' }, link('reload', () => location.reload())))
+}
+function join(code: string): void {
+  sound.unlock()
+  const c = connect()
+  whenOpen(c, () => c.send({ t: 'join', v: BUILD, code, name: S.name }))
+}
+
+function onlineMenu(): void {
+  const code = h('input', { class: 'code', type: 'text', maxLength: CODE_LENGTH, autocomplete: 'off', autocapitalize: 'characters', spellcheck: false, 'aria-label': t('code'), placeholder: t('code'), oninput: () => (go.disabled = !isCode(code.value.toUpperCase())) })
+  const go = btn('join', () => join(code.value.toUpperCase()))
+  go.disabled = true
+  code.addEventListener('keydown', (e) => e.key === 'Enter' && !go.disabled && go.click())
+  sheet(
+    h('h1', {}, t('playOnline')),
+    h('p', {}),
+    errorBox(),
+    nameField(),
+    seg('layout', [['daisy', t('daisy')], ['classic', t('classic')]] as const, S.layout, (v) => set('layout', v)),
+    h('div', { class: 'stack' }, btn('create', () => {
+      const c = connect()
+      whenOpen(c, () => c.send({ t: 'create', v: BUILD, name: S.name, layout: S.layout }))
+    }, true)),
+    h('p', { class: 'or' }, t('or')),
+    h('div', { class: 'inline field' }, code, go),
+    h('div', { class: 'links' }, link('back', home)),
+  )
+}
+const invited = (code: string) => () =>
+  sheet(h('h1', {}, t('invited')), h('p', {}, t('invitedText')), errorBox(), nameField(), h('div', { class: 'stack' }, btn('join', () => join(code), true)), h('div', { class: 'links' }, link('menu', () => (clearRoom(), home()))))
+const clearRoom = () => history.replaceState(null, '', location.pathname)
+
+function waiting(): void {
+  const share = async () => {
+    const url = invite()
+    // the share sheet where it is a phone's habit, the clipboard elsewhere
+    if (typeof navigator.share === 'function' && matchMedia('(pointer: coarse)').matches) return void navigator.share({ title: 'Hexodus', text: t('shareText'), url }).catch(() => {})
+    try {
+      await navigator.clipboard.writeText(url)
+      say(t('copied'))
+    } catch {
+      prompt(t('share'), url)
+    }
+  }
+  sheet(h('h1', {}, t('waiting')), h('p', {}, t('waitingText')), h('div', { class: 'pulse', 'aria-hidden': 'true' }, h('i'), h('i'), h('i')), h('p', { class: 'bigcode' }, waitingCode ?? ''), h('div', { class: 'stack' }, btn('share', () => void share(), true), btn('cancel', home)))
+}
+
+const ERR: Partial<Record<string, Key>> = { noRoom: 'errNoRoom', badToken: 'errNoRoom', roomFull: 'errRoomFull', version: 'errVersion', tooMany: 'errTooMany' }
+let claimTimer: ReturnType<typeof setTimeout> | undefined
+function away(claimIn: number | null): void {
+  clearTimeout(claimTimer)
+  const was = foeAway
+  foeAway = claimIn !== null
+  if (match && !match.end) {
+    if (claimIn !== null) {
+      say(t('away'), 9000)
+      claimTimer = setTimeout(() => foeAway && match && !match.end && say(t('awayWin'), 0, { k: 'claim', fn: () => conn?.send({ t: 'claim' }) }), claimIn + 300)
+    } else if (was) say(t('backAgain'))
+  }
+  plate()
+}
+
+function server(m: ServerMsg): void {
+  switch (m.t) {
+    case 'room':
+      waitingCode = m.code
+      clearRoom()
+      if (!match) show(waiting)
+      break
+    case 'state': {
+      waitingCode = null
+      theyLeft = false
+      const color = m.you
+      names = { me: m.names[color] || t('you'), foe: m.names[color === BLACK ? WHITE : BLACK] || t('opponent') }
+      const running = match?.mode.kind === 'online' && match.me === color && m.moves.length >= match.game.moves.length && !(match.end && !m.end)
+      if (running) match!.sync(m.layout, m.moves, m.end)
+      else {
+        theyWant = iWant = false
+        const c = conn!
+        const n = enter({ kind: 'online' }, color, m.layout, { send: (k, v) => c.send({ t: 'move', n: k, m: v }) })
+        if (m.moves.length || m.end) n.sync(m.layout, m.moves, m.end)
+        else n.begin()
+      }
+      away(m.claimIn)
+      break
+    }
+    case 'move':
+      if (match && !match.receive(m.n, m.m, m.end)) conn?.resume()
+      break
+    case 'end':
+      match?.finish(m.end)
+      break
+    case 'away':
+      away(m.claimIn)
+      break
+    case 'back':
+      away(null)
+      break
+    case 'rematch':
+      theyWant = true
+      if (match?.end) current?.()
+      break
+    case 'left':
+      theyLeft = true
+      foeAway = true
+      plate()
+      if (match?.end) current?.()
+      break
+    case 'error':
+      if (m.reason === 'illegal' || m.reason === 'notYourTurn') conn?.resume()
+      else if (ERR[m.reason]) {
+        const k = ERR[m.reason]!
+        leaveMatch()
+        failed(k)
+      }
+  }
+}
+
+// ---- pointer and keys -----------------------------------------------------------------------------------------------
+
+const fingers = new Map<number, { x: number; y: number }>()
+let owner: 'game' | 'camera' | null = null
+let pinch = 0
+canvas.addEventListener('pointerdown', (e) => {
+  sound.unlock()
+  if (!match) return
+  canvas.setPointerCapture(e.pointerId)
+  fingers.set(e.pointerId, { x: e.clientX, y: e.clientY })
+  if (fingers.size === 2) {
+    if (owner === 'game') match.cancelDrag()
+    owner = 'camera'
+    const [a, b] = [...fingers.values()] as [{ x: number; y: number }, { x: number; y: number }]
+    pinch = Math.hypot(a.x - b.x, a.y - b.y)
+    return
+  }
+  owner = e.button === 0 && match.down(stage.pick(e.clientX, e.clientY)) ? 'game' : 'camera'
+  travelled = 0
+})
+let travelled = 0
+canvas.addEventListener('pointermove', (e) => {
+  if (!match) return
+  const f = fingers.get(e.pointerId)
+  if (!f) {
+    if (e.pointerType === 'mouse') match.over(stage.pick(e.clientX, e.clientY))
+    return
+  }
+  const dx = e.clientX - f.x
+  const dy = e.clientY - f.y
+  travelled += Math.abs(dx) + Math.abs(dy)
+  f.x = e.clientX
+  f.y = e.clientY
+  if (owner === 'game') match.move(stage.pick(e.clientX, e.clientY))
+  else if (fingers.size === 2) {
+    const [a, b] = [...fingers.values()] as [{ x: number; y: number }, { x: number; y: number }]
+    const d = Math.hypot(a.x - b.x, a.y - b.y)
+    if (pinch && d) stage.rig.scale(pinch / d)
+    pinch = d
+    stage.rig.drag(dx / 2, dy / 2)
+  } else if (travelled > 6) stage.rig.drag(dx, dy)
+})
+const lift = (e: PointerEvent) => {
+  if (!fingers.delete(e.pointerId) || !match) return
+  if (owner === 'game') e.type === 'pointerup' ? match.up(stage.pick(e.clientX, e.clientY)) : match.cancelDrag()
+  else if (owner === 'camera' && fingers.size === 0 && travelled <= 6 && e.type === 'pointerup') match.up(stage.pick(e.clientX, e.clientY))
+  if (fingers.size === 0) owner = null
+}
+canvas.addEventListener('pointerup', lift)
+canvas.addEventListener('pointercancel', lift)
+canvas.addEventListener('contextmenu', (e) => e.preventDefault())
+canvas.addEventListener('wheel', (e) => {
+  e.preventDefault()
+  if (match) stage.rig.scale(Math.exp(e.deltaY * 0.0012))
+}, { passive: false })
+
+const deg = Math.PI / 180
+const GO: Record<string, number> = { KeyE: 60, KeyD: 0, KeyC: -60, KeyZ: -120, KeyA: 180, KeyQ: 120 }
+const ARROW: Record<string, number> = { ArrowRight: 0, ArrowLeft: 180, ArrowUp: 65, ArrowDown: -115 }
+addEventListener('keydown', (e) => {
+  if (e.metaKey || e.ctrlKey || e.altKey || !panel.hidden || !match || (e.target instanceof HTMLElement && e.target.closest('button, input, a'))) return
+  if (e.code in ARROW) match.key({ cursor: ARROW[e.code]! * deg })
+  else if (e.code in GO) match.key({ go: stage.directionAt(GO[e.code]! * deg) })
+  else if (e.code === 'Enter' || e.code === 'Space') match.key('enter')
+  else if (e.code === 'Escape') match.key('escape')
+  else if (e.code === 'KeyU' || e.code === 'Backspace') match.undo()
+  else return
+  e.preventDefault()
+})
+
+// ---- app ------------------------------------------------------------------------------------------------------------
+
+interface InstallEvent extends Event {
+  prompt(): Promise<unknown>
+}
+let installEvent: InstallEvent | null = null
+addEventListener('beforeinstallprompt', (e) => {
+  e.preventDefault()
+  installEvent = e as InstallEvent
+  if (current && !match && document.querySelector('.mark')) current()
+})
+function install(): void {
+  void installEvent?.prompt()
+  installEvent = null
+}
+if ('serviceWorker' in navigator && import.meta.env.PROD) {
+  void navigator.serviceWorker.register('./sw.js').then((r) => {
+    const offer = (w: ServiceWorker | null) => w && navigator.serviceWorker.controller && say(t('update'), 0, { k: 'reload', fn: () => {
+      navigator.serviceWorker.addEventListener('controllerchange', () => location.reload(), { once: true })
+      w.postMessage({ t: 'skipWaiting' })
+    } })
+    offer(r.waiting)
+    r.addEventListener('updatefound', () => {
+      const w = r.installing
+      w?.addEventListener('statechange', () => w.state === 'installed' && !match && offer(w))
+    })
+  }).catch(() => {})
+}
+
+labels()
+stage.showcase()
+const params = new URLSearchParams(location.search)
+const room = params.get('room')?.toUpperCase()
+let held = false
+try {
+  held = sessionStorage.getItem(ROOM_KEY) !== null
+} catch {
+  /* storage blocked */
+}
+home()
+if (held) {
+  // reloaded in the middle of a game: back to the same seat
+  connect()
+} else if (isCode(room)) show(invited(room))
+stage.onFrame = () => {
+  if (stage.frames < 4) return
+  $('fade').classList.add('gone')
+  stage.onFrame = null
+}
+// for the browser tests and the picture tools
+Object.assign(window, { __hexodus: { stage, match: () => match, sound, net: (t: 'resign') => conn?.send({ t }) } })

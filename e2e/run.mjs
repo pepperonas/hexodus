@@ -1,0 +1,226 @@
+// Browser tests against the built game and server. Usage: npm run build && npm run build:server && npm run e2e [-- <name>]
+import assert from 'node:assert/strict'
+import { spawn } from 'node:child_process'
+import { launch } from './browser.mjs'
+
+const PORT = 4300 + Math.floor(Math.random() * 300)
+const URL_ = process.env.E2E_URL ?? `http://127.0.0.1:${PORT}/`
+const only = process.argv[2]
+const srv = process.env.E2E_URL ? null : spawn(process.execPath, ['dist-server/index.js'], { env: { ...process.env, PORT: String(PORT), CLAIM_MS: '1500' }, stdio: 'inherit' })
+await new Promise((ok) => setTimeout(ok, 700))
+const browser = await launch()
+const errors = []
+
+async function open(o = {}, path = '') {
+  const ctx = await browser.newContext({ viewport: { width: 1000, height: 700 }, locale: 'de-DE', serviceWorkers: 'block', ...o })
+  const page = await ctx.newPage()
+  page.on('console', (m) => ['error', 'warning'].includes(m.type()) && !m.text().includes('blocked by Playwright') && errors.push(m.text().slice(0, 300)))
+  page.on('pageerror', (e) => errors.push(e.message))
+  page.wire = []
+  page.on('websocket', (ws) => {
+    ws.on('framesent', (f) => page.wire.push(['>', f.payload]))
+    ws.on('framereceived', (f) => page.wire.push(['<', f.payload]))
+  })
+  await page.goto(URL_ + path)
+  await page.waitForFunction(() => window.__hexodus?.stage.frames > 3, null, { timeout: 40_000 })
+  await page.evaluate(() => window.__hexodus.stage.setQuality('low'))
+  return page
+}
+const state = (p) => p.evaluate(() => {
+  const m = window.__hexodus.match()
+  return m && { n: m.game.moves.length, turn: m.game.turn, me: m.me, ready: m.ready, auto: m.auto, end: m.end, lost: [...m.game.lost], moves: [...m.game.moves] }
+})
+const until = (p, f, ms = 20_000) => p.waitForFunction(f, null, { timeout: ms })
+const ready = (p) => until(p, () => window.__hexodus.match()?.ready && !window.__hexodus.stage.busy)
+/** Plays some legal move with real presses on the board. */
+async function act(p, touch = false) {
+  await ready(p)
+  const before = (await state(p)).n
+  for (let tries = 0; tries < 12; tries++) {
+    const from = await p.evaluate((skip) => {
+      const { stage, match } = window.__hexodus
+      const m = match()
+      const own = [...m.game.board.keys()].filter((c) => m.game.board[c] === m.me)
+      return stage.screen(own[(skip * 5 + m.game.moves.length) % own.length])
+    }, tries)
+    const press = (q) => (touch ? p.touchscreen.tap(q.x, q.y) : p.mouse.click(q.x, q.y))
+    await press(from)
+    const to = await p.evaluate(() => {
+      const { stage, match } = window.__hexodus
+      const o = match().opts[0]
+      return o ? stage.screen(o.cells[0]) : null
+    })
+    if (!to) continue
+    await press(to)
+    if ((await state(p)).n > before) return
+  }
+  assert.fail('no move could be made by pressing the board')
+}
+const hold = async (p, ms) => {
+  const b = await p.locator('#me').boundingBox()
+  await p.mouse.move(b.x + b.width / 2, b.y + b.height / 2)
+  await p.mouse.down()
+  await p.waitForTimeout(ms)
+  await p.mouse.up()
+}
+async function pair() {
+  const a = await open()
+  await a.click('text=Online mit Freund')
+  await a.fill('#nick', 'Martin')
+  await a.click('text=Einladung erstellen')
+  const code = (await a.locator('.bigcode').textContent()).trim()
+  assert.match(code, /^[A-Z2-9]{6}$/)
+  const b = await open({}, `?room=${code}`)
+  await b.fill('#nick', 'Kumpel')
+  await b.click('.btn.hot')
+  await Promise.all([until(a, () => window.__hexodus.match()), until(b, () => window.__hexodus.match())])
+  const black = (await state(a)).me === 1 ? a : b
+  return { a, b, black, white: black === a ? b : a, code }
+}
+
+const tests = {
+  async ai() {
+    const p = await open()
+    await p.click('text=Gegen die KI')
+    await p.click('.heat button:nth-child(3)')
+    await p.click('text=Spiel starten')
+    for (let i = 0; i < 3; i++) await act(p)
+    await ready(p)
+    assert.equal((await state(p)).n, 6)
+    await p.click('[title="Zug zurück"]')
+    assert.equal((await state(p)).n, 4)
+    await act(p)
+  },
+  async touch() {
+    const p = await open({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true })
+    await p.tap('text=Gegen die KI')
+    await p.tap('text=Spiel starten')
+    await act(p, true)
+    await act(p, true)
+    const wide = await p.evaluate(() => document.documentElement.scrollWidth - innerWidth)
+    assert.ok(wide <= 0)
+  },
+  async keyboard() {
+    const p = await open()
+    await p.click('text=Gegen die KI')
+    await p.click('text=Spiel starten')
+    await ready(p)
+    for (let i = 0; i < 40 && (await state(p)).n === 0; i++) {
+      await p.keyboard.press(i % 7 === 6 ? 'ArrowDown' : 'ArrowRight')
+      await p.keyboard.press('Enter')
+      for (const k of 'qedzca') await p.keyboard.press(k)
+      await p.keyboard.press('Escape')
+    }
+    assert.ok((await state(p)).n > 0)
+  },
+  async guide() {
+    const p = await open()
+    await p.click('text=So geht')
+    for (let step = 1; step <= 4; step++) {
+      await p.locator('#coach', { hasText: `Schritt ${step} / 4` }).waitFor({ timeout: 15_000 })
+      await ready(p)
+      // the lesson's own solution, played through the same door as a press
+      await p.evaluate((want) => {
+        const m = window.__hexodus.match()
+        const own = [...m.game.board.keys()].filter((c) => m.game.board[c] === m.me)
+        for (const a of own) for (const b of own) {
+          m.drag = { from: a, x: 0, z: 0, mode: 'line', moved: true }
+          m.move({ cell: b, x: 0, z: 0 })
+          m.drag = null
+          const o = m.opts.find((o) => (want === 1 ? o.effect.inline : want === 2 ? !o.effect.inline : want === 3 ? o.effect.pushed.length : o.effect.captured))
+          if (o) return m.commit(o)
+        }
+      }, step)
+    }
+    await p.locator('text=Erste Partie spielen').click({ timeout: 15_000 })
+    await until(p, () => window.__hexodus.match()?.mode.kind === 'ai')
+  },
+  async online() {
+    const { a, b, black, white, code } = await pair()
+    await act(black)
+    await act(white)
+    await act(black)
+    const [x, y] = [await state(a), await state(b)]
+    assert.deepEqual(x.moves, y.moves)
+    // a third one is turned away
+    const c = await open({}, `?room=${code}`)
+    await c.click('.btn.hot')
+    await c.locator('text=Hier spielen schon zwei').waitFor()
+    // reload: the same seat, the same position
+    await white.reload()
+    await until(white, () => window.__hexodus?.match()?.game.moves.length === 3)
+    await act(white)
+    await until(black, () => window.__hexodus.match().game.moves.length === 4)
+    // leaving counts as giving up
+    await white.click('[title="Menü"]')
+    await white.click('#toast >> text=Ja')
+    await black.locator('h1', { hasText: 'Sieg' }).waitFor()
+  },
+  async away() {
+    const { black, white } = await pair()
+    await white.context().close()
+    await black.click('#toast >> text=Sieg beanspruchen', { timeout: 12_000 })
+    await black.locator('h1', { hasText: 'Sieg' }).waitFor()
+  },
+  async rematch() {
+    const { a, b } = await pair()
+    const before = (await state(a)).me
+    // both see the end when one resigns by the protocol; the page itself offers it only by leaving
+    await a.evaluate(() => window.__hexodus.net('resign'))
+    await b.locator('h1', { hasText: 'Sieg' }).waitFor()
+    await a.click('text=Revanche')
+    await b.locator('text=will Revanche').waitFor()
+    await b.click('.btn.hot')
+    await until(a, () => window.__hexodus.match() && !window.__hexodus.match().end)
+    assert.notEqual((await state(a)).me, before)
+  },
+  async cheat() {
+    const { a, b } = await pair()
+    await hold(a, 700)
+    assert.equal((await state(a)).auto, false, 'a short press does nothing')
+    await hold(a, 1700)
+    assert.equal((await state(a)).auto, true)
+    assert.equal(await b.evaluate(() => window.__hexodus.match().auto), false)
+    const t0 = Date.now()
+    // the friend plays by hand, the autopilot answers
+    for (let i = 0; i < 3; i++) await act(b)
+    const mine = (await state(a)).me
+    await until(a, () => window.__hexodus.match().game.moves.length >= 6 && window.__hexodus.match().game.turn !== window.__hexodus.match().me, 30_000)
+    assert.ok(Date.now() - t0 > 4000, 'it takes its time like a person')
+    // what the friend's page received: nothing but ordinary moves
+    const seen = b.wire.filter(([d]) => d === '<').map(([, s]) => JSON.parse(s))
+    for (const m of seen.filter((m) => m.t === 'move')) assert.deepEqual(Object.keys(m).sort(), ['end', 'm', 'n', 't'])
+    assert.ok(seen.every((m) => ['room', 'state', 'move'].includes(m.t)), JSON.stringify(seen.map((m) => m.t)))
+    const sent = a.wire.filter(([d]) => d === '>').map(([, s]) => JSON.parse(s))
+    assert.ok(sent.filter((m) => m.t === 'move').every((m) => Object.keys(m).sort().join() === 'm,n,t'))
+    // hold again: the player is in charge
+    await hold(a, 1700)
+    assert.equal((await state(a)).auto, false)
+    await act(b)
+    await a.waitForTimeout(1500)
+    const s = await state(a)
+    assert.equal(s.turn, mine)
+    await act(a)
+  },
+}
+
+let bad = 0
+const names = Object.keys(tests).filter((n) => !only || only.split(',').includes(n))
+// three at a time: they share one graphics card
+const lanes = Array.from({ length: 3 }, async () => {
+  for (let n = names.shift(); n; n = names.shift()) {
+    const t = Date.now()
+    try {
+      await tests[n]()
+      console.log(`ok   ${n} (${((Date.now() - t) / 1000).toFixed(1)} s)`)
+    } catch (e) {
+      bad++
+      console.log(`FAIL ${n}: ${String(e.stack).slice(0, 900)}`)
+    }
+  }
+})
+await Promise.all(lanes)
+await browser.close()
+srv?.kill()
+if (errors.length) console.log('console:', [...new Set(errors)].join('\n'))
+process.exit(bad || errors.length ? 1 : 0)

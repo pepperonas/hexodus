@@ -1,0 +1,177 @@
+import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { afterAll, beforeAll, describe, expect, it } from 'vitest'
+import { WebSocket } from 'ws'
+import { BLACK, legalMoves, newGame, replay, WHITE } from '../shared/game/index.ts'
+import { cleanName, parseClient, type ServerMsg } from '../shared/net/index.ts'
+import { CSP } from '../server/csp.ts'
+import { start, type Running } from '../server/index.ts'
+import { CLAIM_MS, MAX_FAILED, MAX_ROOMS_PER_ADDRESS, OVER_MS, Rooms, WAIT_MS, type Conn } from '../server/rooms.ts'
+
+const V = 'dev'
+class Fake implements Conn {
+  got: ServerMsg[] = []
+  closedWith: number | null = null
+  constructor(public ip = '1.2.3.4') {}
+  send(m: ServerMsg) { this.got.push(structuredClone(m)) }
+  close(c = 1000) { this.closedWith = c }
+  last<T extends ServerMsg['t']>(t: T) { return this.got.filter((m) => m.t === t).at(-1) as Extract<ServerMsg, { t: T }> | undefined }
+}
+function table(seed = 0.1) {
+  let now = 1000
+  let k = 0
+  const rooms = new Rooms({ now: () => now, random: () => (seed + k++ * 0.137) % 1, token: () => `tok${k++}` })
+  const a = new Fake()
+  const b = new Fake('5.6.7.8')
+  rooms.message(a, { t: 'create', v: V, name: 'Ann', layout: 'daisy' })
+  const code = a.last('room')!.code
+  return { rooms, a, b, code, wait: (ms: number) => (now += ms), join: () => rooms.message(b, { t: 'join', v: V, code, name: 'Bo' }) }
+}
+const sides = (t: ReturnType<typeof table>) => (t.a.last('state')!.you === BLACK ? [t.a, t.b] : [t.b, t.a]) as [Fake, Fake]
+const first = legalMoves(newGame().board, BLACK)[0]!
+
+describe('rooms', () => {
+  it('pairs two players, sends both the same game and opposite colours', () => {
+    const t = table()
+    t.join()
+    const [x, y] = [t.a.last('state')!, t.b.last('state')!]
+    expect(new Set([x.you, y.you])).toEqual(new Set([BLACK, WHITE]))
+    expect(x.names).toEqual(y.names)
+    expect(Object.values(x.names).sort()).toEqual(['Ann', 'Bo'])
+  })
+  it('accepts only the mover, only legal moves, only at the right count', () => {
+    const t = table()
+    t.join()
+    const [black, white] = sides(t)
+    t.rooms.message(white, { t: 'move', n: 0, m: first })
+    expect(white.last('error')!.reason).toBe('notYourTurn')
+    t.rooms.message(black, { t: 'move', n: 0, m: 2687 })
+    expect(black.last('error')!.reason).toBe('illegal')
+    t.rooms.message(black, { t: 'move', n: 0, m: first })
+    t.rooms.message(black, { t: 'move', n: 0, m: first })
+    expect(black.last('error')!.reason).toBe('notYourTurn')
+    expect(white.got.filter((m) => m.t === 'move')).toEqual([{ t: 'move', n: 0, m: first, end: null }])
+  })
+  it('plays a whole game to its end and swaps colours for the rematch', () => {
+    const t = table()
+    t.join()
+    const [black, white] = sides(t)
+    let g = newGame()
+    let s = 5
+    while (!g.result) {
+      const all = legalMoves(g.board, g.turn)
+      s = (s * 48271) % 2147483647
+      const m = all[s % all.length]!
+      t.rooms.message(g.turn === BLACK ? black : white, { t: 'move', n: g.moves.length, m })
+      g = replay('daisy', [...g.moves, m])!
+    }
+    expect(black.last('move')!.end).toEqual(g.result)
+    t.rooms.message(black, { t: 'move', n: g.moves.length, m: first })
+    expect(black.last('error')!.reason).toBe('over')
+    const was = black.last('state')!.you
+    t.rooms.message(black, { t: 'rematch' })
+    expect(white.last('rematch')).toBeTruthy()
+    t.rooms.message(white, { t: 'rematch' })
+    expect(black.last('state')!.you).not.toBe(was)
+    expect(black.last('state')!.moves).toEqual([])
+  })
+  it('refuses a third player, unknown rooms, wrong tokens and other versions', () => {
+    const t = table()
+    t.join()
+    const c = new Fake('9.9.9.9')
+    t.rooms.message(c, { t: 'join', v: V, code: t.code, name: '' })
+    expect(c.last('error')!.reason).toBe('roomFull')
+    t.rooms.message(c, { t: 'resume', v: V, code: t.code, token: 'x' })
+    expect(c.last('error')!.reason).toBe('badToken')
+    t.rooms.message(c, { t: 'join', v: 'old', code: t.code, name: '' })
+    expect(c.last('error')!.reason).toBe('version')
+    for (let i = 0; i < MAX_FAILED; i++) t.rooms.message(c, { t: 'join', v: V, code: 'AAAAAA', name: '' })
+    expect(c.closedWith).toBe(1008)
+  })
+  it('keeps the seat of a dropped player and gives the whole game back on resume', () => {
+    const t = table()
+    t.join()
+    const [black, white] = sides(t)
+    t.rooms.message(black, { t: 'move', n: 0, m: first })
+    const token = black.last('room')!.token
+    t.rooms.closed(black)
+    expect(white.last('away')!.claimIn).toBe(CLAIM_MS)
+    const again = new Fake()
+    t.rooms.message(again, { t: 'resume', v: V, code: t.code, token })
+    expect(again.last('state')!.moves).toEqual([first])
+    expect(white.last('back')).toBeTruthy()
+  })
+  it('lets the win be claimed after three minutes, not before', () => {
+    const t = table()
+    t.join()
+    const [black, white] = sides(t)
+    t.rooms.closed(white)
+    t.wait(CLAIM_MS - 1)
+    t.rooms.message(black, { t: 'claim' })
+    expect(black.last('error')!.reason).toBe('tooEarly')
+    t.wait(1)
+    t.rooms.message(black, { t: 'claim' })
+    expect(black.last('end')!.end).toEqual({ winner: BLACK, reason: 'away' })
+  })
+  it('counts leaving as giving up, limits rooms per address and clears old ones', () => {
+    const t = table()
+    t.join()
+    t.rooms.message(t.a, { t: 'leave' })
+    expect(t.b.last('end')!.end.reason).toBe('resign')
+    expect(t.b.last('left')).toBeTruthy()
+    expect(t.rooms.size).toBe(0)
+    const many = Array.from({ length: MAX_ROOMS_PER_ADDRESS + 1 }, () => new Fake('7.7.7.7'))
+    for (const c of many) t.rooms.message(c, { t: 'create', v: V, name: '', layout: 'classic' })
+    expect(many.at(-1)!.last('error')!.reason).toBe('tooMany')
+    t.wait(Math.max(WAIT_MS, OVER_MS) + 1)
+    t.rooms.tick()
+    expect(t.rooms.size).toBe(0)
+  })
+})
+
+describe('protocol', () => {
+  it('reads valid messages and refuses the rest', () => {
+    expect(parseClient('{"t":"move","n":3,"m":7}')).toEqual({ t: 'move', n: 3, m: 7 })
+    for (const s of ['', '[]', 'null', '1', '{"t":"move","n":1.5,"m":2}', '{"t":"join","v":"1","code":"abc"}', '{"t":"nope"}', '{"t":"create","v":"1","layout":"x"}']) expect(parseClient(s)).toBeNull()
+    expect(parseClient('{"t":"create","layout":"daisy"}')).toBe('version')
+    expect(cleanName('  a\u202eb\n c ' + 'x'.repeat(40))).toHaveLength(16)
+  })
+  it('has no word for the autopilot: neither side can learn of it', () => {
+    const src = ['shared/net/protocol.ts', 'server/rooms.ts', 'server/index.ts'].map((f) => readFileSync(f, 'utf8')).join('')
+    expect(src).not.toMatch(/cheat|autopilot|master/i)
+  })
+})
+
+describe('http and socket', () => {
+  let s: Running
+  const root = mkdtempSync(join(tmpdir(), 'hexodus-'))
+  beforeAll(async () => {
+    writeFileSync(join(root, 'index.html'), '<meta property="og:title" content="Hexodus"><p>page</p>')
+    s = await start({ port: 0, root })
+  })
+  afterAll(() => s.close())
+  const get = (p: string) => fetch(`http://127.0.0.1:${s.port}${p}`)
+  it('serves the page, an invitation preview, and nothing outside its folder', async () => {
+    expect((await get('/')).headers.get('content-security-policy')).toBe(CSP)
+    expect(await (await get('/?room=ABCDEF')).text()).toContain('herausgefordert')
+    expect(await (await get('/?room=<script>')).text()).toContain('content="Hexodus"')
+    expect((await get('/..%2f..%2fetc/passwd')).status).toBe(403)
+    expect((await get('/nope')).status).toBe(404)
+  })
+  it('answers over a real socket', async () => {
+    const ws = new WebSocket(`ws://127.0.0.1:${s.port}/ws`)
+    await new Promise((ok) => ws.on('open', ok))
+    const next = () => new Promise<ServerMsg>((ok) => ws.once('message', (d) => ok(JSON.parse(String(d)) as ServerMsg)))
+    const a = next()
+    ws.send('garbage')
+    expect(await a).toEqual({ t: 'error', reason: 'badMessage' })
+    const b = next()
+    ws.send(JSON.stringify({ t: 'create', v: V, name: 'x', layout: 'daisy' }))
+    expect((await b).t).toBe('room')
+    ws.close()
+  })
+  it('nginx sends the same content policy', () => {
+    expect(readFileSync('deploy/hexodus.celox.io.conf', 'utf8')).toContain(`Content-Security-Policy "${CSP}"`)
+  })
+})

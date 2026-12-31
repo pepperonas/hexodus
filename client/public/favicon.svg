@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512"><defs>
+<linearGradient id="e" x1="0" y1="0" x2="0.35" y2="1"><stop offset="0" stop-color="#ffd59a"/><stop offset=".5" stop-color="#ff7a2f"/><stop offset="1" stop-color="#b5300a"/></linearGradient>
+<linearGradient id="s" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#2b2225"/><stop offset="1" stop-color="#0c090b"/></linearGradient>
+<radialGradient id="o" cx=".36" cy=".28" r=".8"><stop offset="0" stop-color="#fff"/><stop offset=".07" stop-color="#8d8594"/><stop offset=".26" stop-color="#2a252e"/><stop offset=".66" stop-color="#060507"/><stop offset="1" stop-color="#ff6a1e"/></radialGradient>
+<radialGradient id="p" cx=".36" cy=".28" r=".8"><stop offset="0" stop-color="#fff"/><stop offset=".45" stop-color="#f6ebdc"/><stop offset=".8" stop-color="#dcb48c"/><stop offset="1" stop-color="#b0562a"/></radialGradient></defs><polygon points="256.0,20.0 460.4,138.0 460.4,374.0 256.0,492.0 51.6,374.0 51.6,138.0" fill="url(#e)" stroke="url(#e)" stroke-width="24" stroke-linejoin="round"/>
+<polygon points="256.0,50.0 434.4,153.0 434.4,359.0 256.0,462.0 77.6,359.0 77.6,153.0" fill="url(#s)" stroke="url(#s)" stroke-width="16" stroke-linejoin="round"/>
+<circle cx="190" cy="222" r="96" fill="url(#o)"/><circle cx="344" cy="310" r="80" fill="url(#p)"/></svg>

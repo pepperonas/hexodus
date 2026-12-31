@@ -1,0 +1,47 @@
+[Unit]
+Description=Hexodus — Spiel und Duell-Server
+Documentation=https://github.com/pepperonas/hexodus
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=hexodus
+Group=hexodus
+WorkingDirectory=/opt/hexodus
+ExecStart=/usr/bin/node dist-server/index.js
+Restart=on-failure
+RestartSec=3
+Environment=NODE_ENV=production
+Environment=PORT=4289
+Environment=HOST=127.0.0.1
+Environment=ROOT=/opt/hexodus/dist
+Environment=TRUST_PROXY=1
+
+# Rooms live in memory; the service writes nothing.
+UMask=0027
+NoNewPrivileges=true
+PrivateTmp=true
+PrivateDevices=true
+ProtectSystem=strict
+ProtectHome=true
+ProtectKernelTunables=true
+ProtectKernelModules=true
+ProtectKernelLogs=true
+ProtectControlGroups=true
+ProtectClock=true
+ProtectHostname=true
+ProtectProc=invisible
+RestrictNamespaces=true
+RestrictRealtime=true
+RestrictSUIDSGID=true
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+LockPersonality=true
+SystemCallFilter=@system-service
+SystemCallErrorNumber=EPERM
+CapabilityBoundingSet=
+AmbientCapabilities=
+MemoryMax=512M
+
+[Install]
+WantedBy=multi-user.target

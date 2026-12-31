@@ -1,0 +1,7 @@
+node_modules/
+dist/
+dist-server/
+temp/
+shots/
+.DS_Store
+.playwright-mcp/
