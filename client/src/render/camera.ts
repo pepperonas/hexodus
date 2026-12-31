@@ -104,7 +104,7 @@ export class Rig {
     this.distance = (Math.max(needW, needH) + 2.3 * Math.cos(pitch)) * THREE.MathUtils.lerp(this.zoom, 0.97, m) * (1 - this.dolly)
     const c = this.camera
     const s = this.shake
-    this.shake *= Math.exp(-dt * 6)
+    this.shake *= Math.exp(-dt * 4.8)
     c.position.set(
       this.look.x + Math.sin(this.yaw) * Math.cos(pitch) * this.distance,
       this.look.y + Math.sin(pitch) * this.distance,
@@ -130,8 +130,9 @@ export class Rig {
     }
     if (c.fov !== fov) c.fov = fov
     if (s > 0.001) {
-      c.position.x += Math.sin(time * 71) * s * 0.12
-      c.position.y += Math.sin(time * 83 + 1) * s * 0.12
+      c.position.x += Math.sin(time * 71) * s * 0.14
+      c.position.y += Math.sin(time * 83 + 1) * s * 0.14
+      c.rotateZ(Math.sin(time * 59 + 2) * s * 0.018)
     }
     this.shift.x += ((this.inset.right - this.inset.left) / 2 - this.shift.x) * k
     this.shift.y += ((this.inset.bottom - this.inset.top) / 2 - this.shift.y) * k

@@ -261,7 +261,7 @@ assert len(END_ONYX_QUOTES) == 25
 assert len(END_PEARL_QUOTES) == 25
 
 VOICES = {
-    "m": ("de-DE-ChristophNeural", "-18%", "-18Hz"),
+    "m": ("de-DE-ChristophNeural", "-14%", "-11Hz"),
     "f": ("de-DE-TanjaNeural", "-14%", "-8Hz"),
 }
 
@@ -321,11 +321,11 @@ def collect_jobs() -> list[tuple[str, str, Path, str]]:
     return jobs
 
 
-async def synth_one(sem: asyncio.Semaphore, tag: str, gender: str, out_mp3: Path, text: str) -> None:
-    if out_mp3.exists() and out_mp3.stat().st_size > 3000:
+async def synth_one(sem: asyncio.Semaphore, tag: str, gender: str, out_mp3: Path, text: str, force: bool = False) -> None:
+    if not force and out_mp3.exists() and out_mp3.stat().st_size > 3000:
         return
     dry_mp3 = DRY_DIR / f"{tag}.mp3"
-    if dry_mp3.exists() and dry_mp3.stat().st_size > 1500:
+    if not force and dry_mp3.exists() and dry_mp3.stat().st_size > 1500:
         return
     voice, rate, pitch = VOICES[gender]
     async with sem:
@@ -341,13 +341,13 @@ async def synth_one(sem: asyncio.Semaphore, tag: str, gender: str, out_mp3: Path
                 await asyncio.sleep(0.8 * (attempt + 1))
 
 
-async def synth_all(jobs: list[tuple[str, str, Path, str]]) -> None:
-    pending = [j for j in jobs if not (j[2].exists() and j[2].stat().st_size > 3000)]
+async def synth_all(jobs: list[tuple[str, str, Path, str]], force: bool = False) -> None:
+    pending = jobs if force else [j for j in jobs if not (j[2].exists() and j[2].stat().st_size > 3000)]
     if not pending:
         print("TTS dry synthesis: all outputs already exist, skipped.", flush=True)
         return
     sem = asyncio.Semaphore(8)
-    tasks = [synth_one(sem, tag, gender, out_mp3, text) for tag, gender, out_mp3, text in pending]
+    tasks = [synth_one(sem, tag, gender, out_mp3, text, force) for tag, gender, out_mp3, text in pending]
     done = 0
     total = len(tasks)
     for coro in asyncio.as_completed(tasks):
@@ -361,9 +361,9 @@ def run_ffmpeg(cmd: list[str]) -> None:
     subprocess.run(["ffmpeg", "-y", "-hide_banner", "-loglevel", "error", *cmd], check=True)
 
 
-def render_one(args: tuple[str, str, Path, Path, Path]) -> str:
-    tag, gender, out_mp3, ir_abyss, ir_ghost = args
-    if out_mp3.exists() and out_mp3.stat().st_size > 3000:
+def render_one(args: tuple[str, str, Path, Path, Path, bool]) -> str:
+    tag, gender, out_mp3, ir_abyss, ir_ghost, force = args
+    if not force and out_mp3.exists() and out_mp3.stat().st_size > 3000:
         return f"skip {tag}"
 
     out_mp3.parent.mkdir(parents=True, exist_ok=True)
@@ -378,7 +378,7 @@ def render_one(args: tuple[str, str, Path, Path, Path]) -> str:
         "-map", "[out]", "-c:a", "pcm_s16le", str(pad_wav),
     ])
 
-    hp, lp = (280, 1900) if gender == "m" else (420, 2800)
+    hp, lp = (380, 2500) if gender == "m" else (420, 2800)
     run_ffmpeg([
         "-i", str(pad_wav), "-i", str(ir_ghost),
         "-filter_complex",
@@ -388,15 +388,16 @@ def render_one(args: tuple[str, str, Path, Path, Path]) -> str:
 
     if gender == "m":
         fc = """
-        [0:a]asplit=3[lead][sub][wide];
-        [lead]asetrate=48000*0.84,aresample=48000,atempo=1.19048,highpass=f=60,bass=g=6:f=105,equalizer=f=2600:t=q:w=1.2:g=4.5,volume=0.96[lead_f];
-        [sub]asetrate=48000*0.60,aresample=48000,atempo=1.66667,lowpass=f=450,volume=2.2,asoftclip=type=tanh,bass=g=9:f=78,adelay=14|19,volume=0.68[sub_f];
-        [wide]asetrate=48000*0.82,aresample=48000,atempo=1.21951,highpass=f=280,lowpass=f=3200,adelay=24|8,extrastereo=m=1.8,volume=0.30[wide_f];
-        [2:a]volume=0.25[ghost_f];
-        [lead_f][sub_f][wide_f][ghost_f]amix=inputs=4:duration=first:normalize=0,asplit=2[drymix][wetsrc];
-        [wetsrc][1:a]afir=dry=1:wet=1:irnorm=2,adelay=36|36,highpass=f=85,lowpass=f=2600,volume=0.54[wet];
+        [0:a]asplit=4[lead][sub][wl][wr];
+        [lead]asetrate=48000*0.93,aresample=48000,atempo=1.07527,highpass=f=105,equalizer=f=240:t=q:w=1.2:g=-3.5,equalizer=f=1500:t=q:w=1.1:g=2.5,equalizer=f=3100:t=q:w=1.2:g=5.5,volume=1.05[lead_f];
+        [sub]asetrate=48000*0.64,aresample=48000,atempo=1.56250,lowpass=f=270,volume=2.0,asoftclip=type=tanh,bass=g=7:f=78,adelay=12|16,volume=0.52[sub_f];
+        [wl]asetrate=48000*1.024,aresample=48000,atempo=0.97656,highpass=f=900,lowpass=f=4800,pan=stereo|c0=0.50*c0|c1=0.05*c1,adelay=16|24,volume=0.22[wl_f];
+        [wr]asetrate=48000*0.976,aresample=48000,atempo=1.02459,highpass=f=900,lowpass=f=4800,pan=stereo|c0=0.05*c0|c1=0.50*c1,adelay=24|16,volume=0.22[wr_f];
+        [2:a]volume=0.26[ghost_f];
+        [lead_f][sub_f][wl_f][wr_f][ghost_f]amix=inputs=5:duration=first:normalize=0,asplit=2[drymix][wetsrc];
+        [wetsrc][1:a]afir=dry=1:wet=1:irnorm=2,adelay=42|42,highpass=f=180,lowpass=f=2900,volume=0.40[wet];
         [drymix][wet]amix=inputs=2:duration=first:normalize=0,
-        acompressor=threshold=-16dB:ratio=4:attack=8:release=160,
+        acompressor=threshold=-16dB:ratio=3.5:attack=8:release=140,
         alimiter=limit=0.95,
         loudnorm=I=-15:TP=-1.5:LRA=8,
         silenceremove=start_periods=1:start_silence=0.05:start_threshold=-46dB,
@@ -436,6 +437,12 @@ def render_one(args: tuple[str, str, Path, Path, Path]) -> str:
 
 
 def main() -> None:
+    only_gender = None
+    force = "--force" in sys.argv
+    for i, a in enumerate(sys.argv[1:]):
+        if a == "--gender" and i + 2 < len(sys.argv):
+            only_gender = sys.argv[i + 2]
+
     DRY_DIR.mkdir(parents=True, exist_ok=True)
     TMP_DIR.mkdir(parents=True, exist_ok=True)
 
@@ -444,15 +451,16 @@ def main() -> None:
     make_ir(ir_abyss, duration=2.2, decay_pow=2.8, lp_start=0.38, lp_end=0.05, seed=101)
     make_ir(ir_ghost, duration=0.68, decay_pow=2.0, lp_start=0.58, lp_end=0.16, seed=303)
 
-    jobs = collect_jobs()
-    pending = [j for j in jobs if not (j[2].exists() and j[2].stat().st_size > 3000)]
-    print(f"Total clips={len(jobs)}, remaining to render={len(pending)}", flush=True)
+    all_jobs = collect_jobs()
+    jobs = [j for j in all_jobs if only_gender is None or j[1] == only_gender]
+    pending = jobs if force else [j for j in jobs if not (j[2].exists() and j[2].stat().st_size > 3000)]
+    print(f"Total clips={len(all_jobs)}, selected={len(jobs)}, rendering={len(pending)}, force={force}", flush=True)
 
     print("Step 1/2: Synthesizing neural voice tracks...", flush=True)
-    asyncio.run(synth_all(jobs))
+    asyncio.run(synth_all(jobs, force))
 
     print("Step 2/2: Rendering Diablo-3 DSP voice tracks (M1 & F1)...", flush=True)
-    render_jobs = [(tag, gender, out_mp3, ir_abyss, ir_ghost) for tag, gender, out_mp3, _ in pending]
+    render_jobs = [(tag, gender, out_mp3, ir_abyss, ir_ghost, force) for tag, gender, out_mp3, _ in pending]
     workers = min(8, os.cpu_count() or 4)
     completed = 0
     with concurrent.futures.ThreadPoolExecutor(max_workers=workers) as ex:
@@ -461,9 +469,9 @@ def main() -> None:
             if completed % 20 == 0 or completed == len(render_jobs):
                 print(f"DSP rendering: {completed}/{len(render_jobs)}", flush=True)
 
-    missing = [str(out) for _, _, out, _ in jobs if not (out.exists() and out.stat().st_size > 3000)]
-    total_bytes = sum(out.stat().st_size for _, _, out, _ in jobs if out.exists())
-    print(f"Complete! files={len(jobs) - len(missing)}/{len(jobs)}, total={total_bytes / (1024 * 1024):.2f} MB", flush=True)
+    missing = [str(out) for _, _, out, _ in all_jobs if not (out.exists() and out.stat().st_size > 3000)]
+    total_bytes = sum(out.stat().st_size for _, _, out, _ in all_jobs if out.exists())
+    print(f"Complete! files={len(all_jobs) - len(missing)}/{len(all_jobs)}, total={total_bytes / (1024 * 1024):.2f} MB", flush=True)
     if missing:
         print("Missing:", missing[:10], file=sys.stderr)
         sys.exit(1)

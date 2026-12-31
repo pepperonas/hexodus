@@ -242,36 +242,37 @@ export async function makeAbyss(photos: { crust: Promise<Blob>; basalt: Promise<
     },
     splash(x, z, vx, vz) {
       // the crust bursts, a hole opens under the ball, melt goes up around it …
-      sim.hit(x, z, -7, 0.65, 0.95, 0.07)
-      sim.hit(x, z, 2.6, 1.8, 0.0, 0.1)
+      sim.hit(x, z, -10, 0.72, 1.05, 0.07)
+      sim.hit(x, z, 3.4, 2.0, 0.0, 0.1)
       shared.uShock.value.set(x, z, 0, 1)
       crownMesh.start(x, z, vx, vz)
       slabs.shatter(x, z, vx, vz)
       // the first, fastest spray leaves flat, at the instant of contact
-      for (let i = 0; i < 20; i++) {
+      for (let i = 0; i < 34; i++) {
         const a = Math.random() * Math.PI * 2
-        const v = 3.4 + Math.random() * 4.2
-        drops.throw(x + Math.cos(a) * 0.4, LAVA_Y + 0.05, z + Math.sin(a) * 0.4, Math.cos(a) * v * 0.72, v * 0.62, Math.sin(a) * v * 0.72, 0.018 + Math.random() ** 2 * 0.04, 1.15)
+        const v = 4.2 + Math.random() * 5.6
+        drops.throw(x + Math.cos(a) * 0.4, LAVA_Y + 0.05, z + Math.sin(a) * 0.4, Math.cos(a) * v * 0.74, v * 0.68, Math.sin(a) * v * 0.74, 0.02 + Math.random() ** 2 * 0.048, 1.28)
       }
-      sim.hit(x + vx * 0.12, z + vz * 0.12, -13, 0.6, 0.85, 0.34)
-      for (let i = 1; i <= 7; i++) later(i * 0.045, () => {
-        lip(x, z, i * 0.045, 5, 0.03 + i * 0.008)
+      sim.hit(x + vx * 0.12, z + vz * 0.12, -16, 0.68, 0.95, 0.34)
+      for (let i = 1; i <= 8; i++) later(i * 0.042, () => {
+        lip(x, z, i * 0.042, 6, 0.035 + i * 0.009)
       })
       // … then the walls fall together and squeeze a jet out of the middle; its tip comes off
-      later(JET - 0.06, () => sim.hit(x, z, 4.6, 0.6, 0.85, 0.3))
+      later(JET - 0.06, () => sim.hit(x, z, 5.8, 0.65, 0.95, 0.3))
       later(JET, () => {
-        drops.fountain(x, z, 6, 4, 0.07, 0.2)
+        drops.fountain(x, z, 10, 5.2, 0.09, 0.24)
+        burst(new THREE.Vector3(x, LAVA_Y + 0.3, z), 65, 7.5, 1.6)
         out.onBlurp?.(1, x / 14)
       })
-      later(JET + 0.5, () => {
-        const h = 4.1 * 0.5 - 4.9 * 0.25
-        drops.throw(x + vx * h * 0.14, LAVA_Y + h - 0.1, z + vz * h * 0.14, vx * 0.1, 0.9, vz * 0.1, 0.12, 0.9)
-        drops.throw(x + vx * h * 0.12, LAVA_Y + h * 0.75, z + vz * h * 0.12, vx * 0.05, 0.2, vz * 0.05, 0.06, 1)
+      later(JET + 0.52, () => {
+        const h = 5.4 * 0.52 - 4.9 * 0.52 * 0.52
+        drops.throw(x + vx * h * 0.16, LAVA_Y + h - 0.1, z + vz * h * 0.16, vx * 0.12, 1.1, vz * 0.12, 0.14, 1.0)
+        drops.throw(x + vx * h * 0.13, LAVA_Y + h * 0.75, z + vz * h * 0.13, vx * 0.06, 0.3, vz * 0.06, 0.08, 1.1)
       })
       // slow, heavy rings
-      for (let i = 0; i < 3; i++) later(0.12 + i * 0.3, () => sim.hit(x, z, i % 2 ? 1.6 : -1.6, 2.2 + i * 0.5, 0, 0.3))
-      for (let i = 0; i < 6; i++) later(0.3 + i * 0.24, () => smoke.puff(x + (Math.random() - 0.5) * 1.6, LAVA_Y + 0.4 + i * 0.25, z + (Math.random() - 0.5) * 1.6, 0.6 + Math.random() * 0.6, 3 + Math.random() * 2.5, 0.3))
-      burst(new THREE.Vector3(x, LAVA_Y + 0.2, z), 70, 7, 1.6)
+      for (let i = 0; i < 4; i++) later(0.12 + i * 0.28, () => sim.hit(x, z, i % 2 ? 2.1 : -2.1, 2.3 + i * 0.55, 0, 0.32))
+      for (let i = 0; i < 9; i++) later(0.24 + i * 0.2, () => smoke.puff(x + (Math.random() - 0.5) * 1.9, LAVA_Y + 0.4 + i * 0.25, z + (Math.random() - 0.5) * 1.9, 0.75 + Math.random() * 0.75, 3.4 + Math.random() * 2.8, 0.36))
+      burst(new THREE.Vector3(x, LAVA_Y + 0.2, z), 130, 9.5, 2.1)
     },
     simmer(x, z, k) {
       const now = shared.uTime.value

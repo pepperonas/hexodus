@@ -179,12 +179,12 @@ export class Sound implements StageSound {
   }
   splash(): void {
     if (!this.ctx) return
-    this.tone(72, 0.85, 1.3, { to: 26, wet: 0.7 })
+    this.tone(68, 0.95, 1.5, { to: 22, wet: 0.75 })
     // the crust cracks first
-    for (let i = 0; i < 6; i++) this.hiss(900 + Math.random() * 2200, 2.5, 0.16, 0.03 + Math.random() * 0.05, { at: i * 0.035 + Math.random() * 0.03, wet: 0.6 })
-    this.tone(38, 0.5, 2.2, { to: 24, attack: 0.05, wet: 0.9 })
-    this.hiss(1500, 0.4, 0.4, 1.6, { type: 'lowpass', to: 130, attack: 0.012, wet: 0.7 })
-    this.hiss(5200, 0.7, 0.07, 2.2, { attack: 0.12, wet: 0.6 })
+    for (let i = 0; i < 8; i++) this.hiss(850 + Math.random() * 2500, 2.4, 0.2, 0.03 + Math.random() * 0.055, { at: i * 0.028 + Math.random() * 0.025, wet: 0.65 })
+    this.tone(36, 0.62, 2.6, { to: 20, attack: 0.04, wet: 0.95 })
+    this.hiss(1650, 0.4, 0.48, 1.85, { type: 'lowpass', to: 120, attack: 0.01, wet: 0.75 })
+    this.hiss(5400, 0.7, 0.095, 2.5, { attack: 0.1, wet: 0.65 })
   }
   /** The lake throws a fountain: a rumble that swells, then roars and patters down. */
   erupt(x: number): void {

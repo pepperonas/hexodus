@@ -7,7 +7,7 @@ import type { Shore } from './rocks.ts'
 /** Thick drops of melt: they stretch in flight, crust over, and sink where they land or cool on the rock. */
 export class Drops {
   readonly mesh: THREE.InstancedMesh<THREE.SphereGeometry, THREE.ShaderMaterial>
-  private readonly n = 340
+  private readonly n = 480
   private readonly p = new Float32Array(this.n * 3)
   private readonly v = new Float32Array(this.n * 3)
   private readonly size = new Float32Array(this.n)
@@ -226,7 +226,7 @@ export class Rush {
         ${COLD}
         void main() {
           float a = max(0.0, 1.0 - vQ.x * vQ.x) * pow(max(0.0, 1.0 - vQ.y * vQ.y), 1.5) * vA;
-          gl_FragColor = vec4(tint(vec3(5.0, 1.7, 0.4)) * a, 1.0);
+          gl_FragColor = vec4(tint(vec3(6.5, 2.3, 0.6)) * a, 1.0);
           #include <tonemapping_fragment>
           #include <colorspace_fragment>
         }`,

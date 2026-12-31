@@ -29,27 +29,27 @@ export class Crown {
             vec3 p; float t;
             ${jet
               ? `t = max(0.0, uAge - ${JET});
-            float top = max(0.0, 4.1 * t - 4.9 * t * t);
+            float top = max(0.0, 5.4 * t - 4.9 * t * t);
             float stands = smoothstep(0.0, 0.3, top);
-            float r = mix(0.44, 0.09, smoothstep(0.0, 0.5, h)) * mix(1.5, 1.0, smoothstep(0.0, 0.25, t));
-            r += 0.10 * exp(-pow((h - 0.9) / 0.075, 2.0)) * smoothstep(0.1, 0.35, t);
+            float r = mix(0.52, 0.11, smoothstep(0.0, 0.5, h)) * mix(1.55, 1.0, smoothstep(0.0, 0.25, t));
+            r += 0.13 * exp(-pow((h - 0.9) / 0.075, 2.0)) * smoothstep(0.1, 0.35, t);
             r *= 1.0 - 0.8 * exp(-pow((h - 0.77) / 0.06, 2.0)) * smoothstep(0.36, 0.6, t);
             r *= sqrt(max(0.0, 1.0 - pow(max(0.0, h - 0.93) / 0.07, 2.0)));
-            r *= 0.86 + 0.3 * textureLod(uNoise, vec2(h * 0.5 - t * 0.35, uSeed) + e * 0.05, 0.0).g;
-            p = vec3(e.x * r, h * (top + 0.4) - 0.4 - 0.5 * (1.0 - stands), e.y * r);
-            p.xz += uLean * h * h * top * 0.14;`
+            r *= 0.86 + 0.32 * textureLod(uNoise, vec2(h * 0.5 - t * 0.35, uSeed) + e * 0.05, 0.0).g;
+            p = vec3(e.x * r, h * (top + 0.45) - 0.45 - 0.5 * (1.0 - stands), e.y * r);
+            p.xz += uLean * h * h * top * 0.16;`
               : `t = uAge;
-            float finger = pow(0.5 + 0.5 * sin(a * 15.0 + n.g * 16.0), 2.0) * (0.4 + fine.r);
-            float tall = 0.55 + 0.6 * n.r + 0.42 * finger * smoothstep(0.05, 0.3, t);
-            float top = max(0.0, 3.5 * t - 4.9 * t * t) * tall;
-            float r = 0.46 + 0.95 * sqrt(t) + (n.b - 0.5) * 0.5 * t + (fine.b - 0.5) * 0.12 * h;
+            float finger = pow(0.5 + 0.5 * sin(a * 15.0 + n.g * 16.0), 2.0) * (0.45 + fine.r);
+            float tall = 0.6 + 0.68 * n.r + 0.56 * finger * smoothstep(0.05, 0.3, t);
+            float top = max(0.0, 4.6 * t - 4.9 * t * t) * tall;
+            float r = 0.48 + 1.15 * sqrt(t) + (n.b - 0.5) * 0.58 * t + (fine.b - 0.5) * 0.14 * h;
             // the sheet stands steep, opens outwards and curls over at its lip
-            r += h * h * top * 0.5 - sin(h * 3.14159) * 0.12 * top;
+            r += h * h * top * 0.55 - sin(h * 3.14159) * 0.12 * top;
             // thick melt is lumpy
-            r += (textureLod(uNoise, vec2(uv.x * 2.0, h * 0.4 - t * 0.3) + uSeed, 0.0).g - 0.5) * 0.16 * smoothstep(0.0, 0.2, t);
+            r += (textureLod(uNoise, vec2(uv.x * 2.0, h * 0.4 - t * 0.3) + uSeed, 0.0).g - 0.5) * 0.18 * smoothstep(0.0, 0.2, t);
             float lip = smoothstep(0.75, 1.0, h) * smoothstep(0.25, 0.7, t);
-            p = vec3(e.x * (r + lip * 0.2), h * (top + 0.6) - 0.6 - lip * 0.16 * top, e.y * (r + lip * 0.2));
-            p.xz += uLean * h * top * 0.2;`}
+            p = vec3(e.x * (r + lip * 0.24), h * (top + 0.65) - 0.65 - lip * 0.18 * top, e.y * (r + lip * 0.24));
+            p.xz += uLean * h * top * 0.22;`}
             vH = h; vN = n.a; vQ = ${jet ? 'vec2(uv.x * 0.7, h * top * 0.55 - t * 0.2)' : 'vec2(uv.x * 3.0, h * top * 0.5)'};
             vP = uAt + p;
             gl_Position = uAge < 0.0 ? vec4(2.0, 2.0, 2.0, 1.0) : projectionMatrix * viewMatrix * vec4(vP, 1.0);
@@ -102,16 +102,16 @@ export class Crown {
     this.warm = 0
     u.value += dt
     const [crown, jet] = this.group.children as [THREE.Object3D, THREE.Object3D]
-    crown.visible = u.value < 0.95
-    jet.visible = u.value > JET && u.value < JET + 0.86
-    if (u.value > JET + 1.3) u.value = -1
+    crown.visible = u.value < 1.15
+    jet.visible = u.value > JET && u.value < JET + 1.12
+    if (u.value > JET + 1.55) u.value = -1
   }
 }
 
 /** Slabs of the crust: broken off by the blow, thrown tumbling through the air, floating for a while, then melting in. */
 export class Slabs {
   readonly mesh: THREE.InstancedMesh<THREE.BufferGeometry, THREE.ShaderMaterial>
-  private readonly n = 48
+  private readonly n = 64
   private warm = 4
   private readonly list = Array.from({ length: this.n }, () => ({ on: false, floats: false, p: new THREE.Vector3(), v: new THREE.Vector3(), q: new THREE.Quaternion(), w: new THREE.Vector3(), s: new THREE.Vector3(), rest: new THREE.Quaternion(), heat: 0, age: 0 }))
   private readonly heat: THREE.InstancedBufferAttribute
@@ -180,25 +180,25 @@ export class Slabs {
 
   /** The crust breaks around a point; `vx`, `vz`: where the blow was heading. */
   shatter(x: number, z: number, vx: number, vz: number): void {
-    const N = 17
+    const N = 24
     const r = Math.random
     for (let i = 0; i < N; i++) {
       const b = this.list[this.next]!
       this.next = (this.next + 1) % this.n
       const a = ((i + r() * 0.8) / N) * Math.PI * 2
-      const size = 0.1 + 0.27 * r() ** 1.7
-      const d = 0.42 + r() * 0.35
+      const size = 0.11 + 0.3 * r() ** 1.65
+      const d = 0.42 + r() * 0.38
       // small ones fly far, big ones are only heaved up
-      const out = (1.1 + r() * 1.5) * (0.24 / (size + 0.08))
+      const out = (1.35 + r() * 1.9) * (0.25 / (size + 0.08))
       b.on = true
       b.floats = false
       b.age = 0
-      b.heat = 0.46 + r() * 0.12
+      b.heat = 0.58 + r() * 0.18
       b.p.set(x + Math.cos(a) * d, LAVA_Y + 0.08, z + Math.sin(a) * d)
-      b.v.set(Math.cos(a) * out + vx * 0.5, (2.3 + r() * 2.6) * (0.26 / (size + 0.12)) ** 0.6, Math.sin(a) * out + vz * 0.5)
+      b.v.set(Math.cos(a) * out + vx * 0.55, (2.8 + r() * 3.4) * (0.27 / (size + 0.12)) ** 0.6, Math.sin(a) * out + vz * 0.55)
       b.q.setFromAxisAngle(new THREE.Vector3(0, 1, 0), r() * 6.28)
       // the inner edge is pressed down: they turn over outwards
-      b.w.set(Math.sin(a), 0, -Math.cos(a)).multiplyScalar(-(2.5 + r() * 6)).add(new THREE.Vector3((r() - 0.5) * 3, (r() - 0.5) * 3, (r() - 0.5) * 3))
+      b.w.set(Math.sin(a), 0, -Math.cos(a)).multiplyScalar(-(3 + r() * 7)).add(new THREE.Vector3((r() - 0.5) * 3.5, (r() - 0.5) * 3.5, (r() - 0.5) * 3.5))
       b.s.set(size, size * (0.2 + r() * 0.16), size * (0.7 + r() * 0.5))
     }
   }
@@ -206,7 +206,7 @@ export class Slabs {
   /** Splinters of the plate's edge: they fall beside the marble, exactly as fast as it does. */
   crumbs(x: number, y: number, z: number, ox: number, oz: number): void {
     const r = Math.random
-    for (let i = 0; i < 9; i++) {
+    for (let i = 0; i < 15; i++) {
       const b = this.list[this.next]!
       this.next = (this.next + 1) % this.n
       const along = (r() - 0.5) * 0.7

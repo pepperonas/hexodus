@@ -24,9 +24,10 @@ export const voiceForFallen = (fallen: Color): VoiceGender => (fallen === BLACK 
 export const voiceForWinner = (winner: Color): VoiceGender => (winner === BLACK ? 'm' : 'f')
 
 const pad3 = (id: number): string => String(id).padStart(3, '0')
-export const voiceUrl = (gender: VoiceGender, id: number): string => `./voices/${gender}/${pad3(id)}.mp3`
-export const greetUrl = (gender: VoiceGender, id: number): string => `./voices/greet/${gender}/${pad3(id)}.mp3`
-export const endUrl = (gender: VoiceGender, id: number): string => `./voices/end/${gender}/${pad3(id)}.mp3`
+const ver = (gender: VoiceGender): string => (gender === 'm' ? '?v=2' : '')
+export const voiceUrl = (gender: VoiceGender, id: number): string => `./voices/${gender}/${pad3(id)}.mp3${ver(gender)}`
+export const greetUrl = (gender: VoiceGender, id: number): string => `./voices/greet/${gender}/${pad3(id)}.mp3${ver(gender)}`
+export const endUrl = (gender: VoiceGender, id: number): string => `./voices/end/${gender}/${pad3(id)}.mp3${ver(gender)}`
 
 interface Store {
   getItem(k: string): string | null

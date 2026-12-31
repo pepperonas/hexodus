@@ -53,13 +53,24 @@ const Limit = {
 }
 const Vignette = {
   name: 'Grade',
-  uniforms: { tDiffuse: { value: null as THREE.Texture | null }, uAspect: { value: 1 }, uTime: shared.uTime, uDrama: { value: 0 } },
+  uniforms: { tDiffuse: { value: null as THREE.Texture | null }, uAspect: { value: 1 }, uTime: shared.uTime, uDrama: { value: 0 }, uImpact: { value: 0 } },
   vertexShader: 'varying vec2 vUv; void main() { vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
-  fragmentShader: /* glsl */ `uniform sampler2D tDiffuse; uniform float uAspect, uTime, uDrama; varying vec2 vUv;
+  fragmentShader: /* glsl */ `uniform sampler2D tDiffuse; uniform float uAspect, uTime, uDrama, uImpact; varying vec2 vUv;
     void main() {
+      vec2 toEdge = vUv - 0.5;
+      float ca = uImpact * 0.0085 * dot(toEdge, toEdge);
       vec4 c = texture2D(tDiffuse, vUv);
-      vec2 d = (vUv - 0.5) * vec2(uAspect, 1.0) / max(uAspect, 1.0) * 2.0;
-      c.rgb *= 1.0 - mix(0.5, 0.86, uDrama) * smoothstep(mix(0.45, 0.3, uDrama), 1.25, length(d));
+      if (ca > 0.0001) {
+        c.r = texture2D(tDiffuse, vUv + toEdge * ca).r;
+        c.b = texture2D(tDiffuse, vUv - toEdge * ca).b;
+      }
+      vec2 d = toEdge * vec2(uAspect, 1.0) / max(uAspect, 1.0) * 2.0;
+      float r = length(d);
+      c.rgb *= 1.0 + uImpact * 0.24;
+      c.rgb += vec3(0.28, 0.07, 0.01) * uImpact * smoothstep(0.2, 1.15, r);
+      c.rgb *= 1.0 - mix(0.5, 0.88, uDrama) * smoothstep(mix(0.45, 0.26, uDrama), 1.22, r);
+      float bar = 0.048 * smoothstep(0.35, 1.0, uDrama);
+      c.rgb *= smoothstep(bar, bar + 0.008, min(vUv.y, 1.0 - vUv.y));
       float g = fract(sin(dot(vUv * 913.7 + fract(uTime), vec2(12.9898, 78.233))) * 43758.5453) - 0.5;
       c.rgb += c.rgb * g * 0.045 + g * 0.0016;
       gl_FragColor = c;
@@ -85,6 +96,7 @@ export class Stage {
   /** What the flash is heading for; it swells and dies away, it never jumps. */
   private blaze = 0
   private drama = 0
+  private impact = 0
   private composer: EffectComposer | null = null
   private bokeh: BokehPass | null = null
   private bloom: UnrealBloomPass | null = null
@@ -572,16 +584,17 @@ export class Stage {
     const down = (y: number, from: number, to: number) => 1 - S(y, to, from)
     const pace = (t: number): number => {
       if (!grand) return this.reduced ? 1 : t < leaves + 0.1 ? 0.45 : 1
-      const tip = 1 - 0.8 * S(t, tips - 0.06, tips + 0.05) * (1 - S(t, leaves + 0.02, leaves + 0.42))
-      const burst = 1 - 0.8 * S(t, strikes - 0.09, strikes - 0.01) * (1 - S(t, strikes + 0.26, strikes + 0.5))
-      const jet = 1 - 0.5 * S(t, strikes + 0.3, strikes + 0.5) * (1 - S(t, strikes + 0.9, strikes + 1.2))
+      const tip = 1 - 0.87 * S(t, tips - 0.06, tips + 0.05) * (1 - S(t, leaves + 0.02, leaves + 0.42))
+      const burst = 1 - 0.89 * S(t, strikes - 0.08, strikes - 0.01) * (1 - S(t, strikes + 0.3, strikes + 0.56))
+      const jet = 1 - 0.56 * S(t, strikes + 0.34, strikes + 0.52) * (1 - S(t, strikes + 1.0, strikes + 1.35))
       // a breath of slowness on the way down too: 15 units take but a second and a half
-      const air = 1 - 0.38 * S(t, leaves + 0.4, leaves + 0.7)
+      const air = 1 - 0.42 * S(t, leaves + 0.35, leaves + 0.65)
       return Math.min(tip, burst, jet, t < strikes ? air : 1)
     }
     if (grand) this.sound?.tip(Math.max(0.3, (leaves - tips) / 0.24), p.x / 5)
     let t = 0
     let state = 0
+    let trailAt = 0
     this.jobs.add((dt) => {
       t += dt
       read(track, track.pos, 3, t, now)
@@ -600,10 +613,14 @@ export class Stage {
       }
       if (state < 2) {
         // the glow of the lake grows on it as it comes nearer
-        const near = 1 - S(h, 0.5, 9)
-        glow.value = near * near * 0.5
+        const near = 1 - S(h, 0.5, 10)
+        glow.value = near * near * 0.85
         this.flash.position.set(p.x, LAVA_Y + 0.6, p.z)
-        this.blaze = Math.max(this.blaze, near * near * 60)
+        this.blaze = Math.max(this.blaze, near * near * 105)
+        if (state === 1 && !this.reduced && p.y < -2.2 && t > trailAt) {
+          trailAt = t + 0.08
+          this.abyss.burst(p.clone(), 4, 2.4, 0.55)
+        }
       }
       if (grand && !over) {
         // from the rim …
@@ -611,51 +628,58 @@ export class Stage {
         const g = down(p.y, -4, LAVA_Y + 1)
         // on the way down it hangs almost straight above the marble: beneath it the lake rushes up
         const dive = down(p.y, -0.8, -4.5) * (1 - down(p.y, -11, LAVA_Y + 0.6))
-        const wide = THREE.MathUtils.lerp(3.5, 4.3, g) * narrow * (1 - 0.8 * dive)
-        const away = THREE.MathUtils.lerp(1.7, 1.5, g) * (1 - 0.45 * dive)
+        const wide = THREE.MathUtils.lerp(3.5, 4.4, g) * narrow * (1 - 0.82 * dive)
+        const away = THREE.MathUtils.lerp(1.7, 1.5, g) * (1 - 0.48 * dive)
         // … it falls behind at first, then catches up and settles just above the lake
-        const high = THREE.MathUtils.lerp(1.25, 3.3, f) * (1 - g) + 1.95 * narrow * g + 2.4 * dive
+        const high = THREE.MathUtils.lerp(1.25, 3.3, f) * (1 - g) + 2.0 * narrow * g + 2.6 * dive
         const y = Math.max(p.y, LAVA_Y) + high
-        // it draws back a little from the heat, so that the whole crown is in the picture
-        const slowly = state >= 2 ? -1.1 * S(t, strikes, strikes + 0.4) : 0
+        // it draws back from the blast so the full towering crown and geyser stay in frame
+        const slowly = state >= 2 ? -1.55 * S(t, strikes, strikes + 0.45) : 0
         at.set(p.x + tx * (wide - slowly) + out.x * (away + slowly), y, p.z + tz * (wide - slowly) + out.z * (away + slowly))
         at.y = Math.max(at.y, this.abyss.floor(at.x, at.z) + 1.4)
-        look.set(p.x, Math.max(p.y, LAVA_Y + 0.55 * g), p.z)
+        look.set(p.x, Math.max(p.y, LAVA_Y + 0.85 * g), p.z)
         // the eye is never quite as quick as the ball
         const k = shot.on ? 1 - Math.exp(-dt * 16) : 1
         shot.at.lerp(at, k)
         shot.look.lerp(look, shot.on ? 1 - Math.exp(-dt * 22) : 1)
         const flying = state === 1 ? down(p.y, -0.5, -6) : 0
         const ease = 1 - Math.exp(-dt * 6)
-        shot.fov += (36 + 13 * flying - shot.fov) * (shot.on ? ease : 1)
-        shot.roll += (side * 0.13 * dive - shot.roll) * (shot.on ? ease : 1)
-        this.abyss.rush.value = state === 1 ? (t - leaves) * G : this.abyss.rush.value * Math.exp(-dt * 14)
+        shot.fov += (36 + 20 * flying - shot.fov) * (shot.on ? ease : 1)
+        shot.roll += (side * 0.18 * dive - shot.roll) * (shot.on ? ease : 1)
+        this.abyss.rush.value = state === 1 ? (t - leaves) * G * 1.45 : this.abyss.rush.value * Math.exp(-dt * 14)
         // the shaft trembles more and more
-        if (state === 1) this.rig.shake = Math.max(this.rig.shake, 0.16 * flying)
+        if (state === 1) this.rig.shake = Math.max(this.rig.shake, 0.26 * flying)
         shot.on = true
       }
       if (state === 1 && t >= strikes) {
         state = 2
         this.abyss.splash(p.x, p.z, dir.x * speed * 0.9, dir.z * speed * 0.9)
         this.sound?.splash()
-        this.blaze = 210
-        this.board.pulse(0, 0, 1.3)
-        if (!this.reduced) this.rig.shake = grand ? 0.9 : 0.5
+        this.blaze = 340
+        this.board.pulse(0, 0, 2.0)
+        if (!this.reduced) {
+          this.rig.shake = grand ? 1.55 : 0.7
+          if (grand) this.impact = 1
+        }
       }
       if (state >= 2) {
         const age = t - strikes
-        glow.value = Math.min(0.9, 0.5 + age * 0.3)
+        glow.value = Math.min(1.15, 0.65 + age * 0.35)
         m.mesh.material.coat.value = S(age, 0.02, 0.2) * (1 - 0.45 * S(age, 1, 1.8)) + 0.6 * S(age, 2, 2.9)
         shared.uFloat.value.set(p.x, p.z, S(age, 0.75, 1.1) * (1 - S(age, track.gone - strikes - 0.5, track.gone - strikes)))
-        if (age > 1.1) this.abyss.simmer(p.x, p.z, 0.7 * (1 - S(age, 1.9, 3.1)))
-        if (age > (grand ? 1.75 : 0.9)) end()
-        // the camera is on its way up when the lake answers
-        if (state === 2 && age > 2.25 && !this.reduced) {
+        if (age > 1.1) this.abyss.simmer(p.x, p.z, 0.85 * (1 - S(age, 1.9, 3.1)))
+        // the lake erupts in fury while the camera is still watching
+        if (state === 2 && age > 1.45 && !this.reduced) {
           state = 3
           this.abyss.erupt(p.x, p.z)
           this.sound?.erupt?.(p.x / 14)
-          this.blaze = 90
+          this.blaze = 180
+          if (grand) {
+            this.rig.shake = Math.max(this.rig.shake, 0.95)
+            this.impact = Math.max(this.impact, 0.55)
+          }
         }
+        if (age > (grand ? 2.15 : 0.9)) end()
       }
       if (t < track.gone) return true
       end()
@@ -844,9 +868,14 @@ export class Stage {
     }
     this.scene.environmentIntensity = 1 - 0.45 * shared.uCold.value
     this.flash.intensity += (this.blaze - this.flash.intensity) * (1 - Math.exp(-real * 16))
-    this.blaze *= Math.exp(-real * 2.4)
-    this.drama += ((this.rig.shot.on ? 1 : 0) - this.drama) * (1 - Math.exp(-real * 2.2))
-    if (this.grade) this.grade.uniforms.uDrama!.value = this.drama
+    this.blaze *= Math.exp(-real * 2.1)
+    this.impact *= Math.exp(-real * 4.8)
+    this.drama += ((this.rig.shot.on ? 1 : 0) - this.drama) * (1 - Math.exp(-real * 2.5))
+    if (this.bloom) this.bloom.strength = 0.3 + this.impact * 0.52
+    if (this.grade) {
+      this.grade.uniforms.uDrama!.value = this.drama
+      this.grade.uniforms.uImpact!.value = this.impact
+    }
     this.abyss.update(dt, this.renderer)
     ;(this.scene.fog as THREE.FogExp2).density = 0.0215 * Math.min(1, 15 / this.rig.distance)
     this.rig.update(real, shared.uTime.value, innerWidth, innerHeight)
