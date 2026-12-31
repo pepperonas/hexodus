@@ -140,6 +140,7 @@ const tests = {
     await act(black)
     await act(white)
     await act(black)
+    await until(white, () => window.__hexodus.match().game.moves.length === 3)
     const [x, y] = [await state(a), await state(b)]
     assert.deepEqual(x.moves, y.moves)
     // a third one is turned away
