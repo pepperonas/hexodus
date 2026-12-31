@@ -37,6 +37,7 @@ Kugel-Duell auf einem sechseckigen Obsidianbrett über einem Lava-Abgrund. Wer z
 
 **Fünfmal schnell auf das eigene Namensschild tippen.** Ab dann leuchtet, wenn du dran bist, der beste nächste Zug bläulich auf dem Brett: deine Kugeln und ihr Ziel. Gezogen wird nichts, das machst du selbst. Noch einmal fünfmal tippen schaltet sie aus.
 
+- Rückmeldung nur bei dir, wie beim Autopiloten: kurze Vibration (Android) und der etwas hellere Punkt neben deinem Namen.
 - Gerechnet wird mit derselben Suche wie beim Autopiloten, aber höchstens 1,5 Sekunden, damit die Antwort schnell da ist.
 - Sie bleibt für die Revanche an und endet mit dem Weg ins Menü.
 - Server und Gegner erfahren nichts davon, auch das prüft ein Test. Läuft der Autopilot, zeigt sie nichts.

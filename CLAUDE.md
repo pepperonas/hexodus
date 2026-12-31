@@ -15,12 +15,15 @@ Abalone-style marble game (never use that trademark in the UI, meta tags or imag
 - **Autopilot and move hint stay invisible**: no word in UI texts, help or protocol, no extra field in a message (`tests/server.test.ts`, e2e `cheat`, `hint`). They are documented in the README only.
 - `takeBoard()` in `main.ts` ends menu game and instructions before anybody else uses the stage; the picture tools must call `__hexodus.attract.stop()`.
 - Lava simulation: r temperature, g height, b speed, a distance to the nearest rift; the shore map keeps glow out from between columns. Rocks read its mipmaps for their light.
+- The plate's reflections are compressed in `board.ts` (`lights_fragment_end`): without that, the environment's light panels turn it light grey as soon as somebody turns the board. After changes to light or plate look from several sides (`rig.pose`).
+- An unfinished game against the AI is kept in localStorage `hexodus-game` (`store.ts`); whatever the page stores must be named in `client/public/datenschutz.html`.
+- Every move in `tour.ts` is checked by the rules while it plays (`Script.go` throws); e2e `films1`/`films2` run all films. `demo.ts` must stay a legal, finished game (unit test).
 - Client and server must come from the same tree (`tools/build-id.ts`); a page of another build is told to reload.
 - CSP: `style-src 'self'`, no inline styles in HTML; set styles through the CSSOM. `server/csp.ts` and `deploy/hexodus.celox.io.conf` carry the same string (tested).
 - Changing search weights or levels: re-measure with `npm run arena`. The current centre values beat a steeper set with 78 %; still flatter ones came out even (48 %); `threat: 180` lost 40 of 40.
 - `Searcher.unmake` counts the column from `make`'s result; searching for its end is wrong when another own marble stands right behind (that bug hung the search once). `selfCheck` guards it.
 - The plate mesh is a flat hexagon plus one patch per cell whose rings follow the bowl; a polar grid frayed the bowl edges.
-- Background (`abyss.ts`): Voronoi columns in one merged mesh, `tone` = shade, occlusion, reach of the lake's light; lava = plate pattern (`plateTexture`) plus photographs. Bowls are satin graphite on purpose: glossy black ones looked like black marbles.
+- Background (`abyss.ts`): Voronoi columns in one merged mesh, `tone` = shade, occlusion, reach of the lake's light; lava = simulation plus two rock photographs carried along by the flow. Bowls are satin graphite on purpose: glossy black ones looked like black marbles.
 - `window.__hexodus` is the door for e2e and picture tools. `stage.frozen` + `stage.step()` give repeatable pictures.
 
 - A dead phone socket still calls itself open: `connection.ts` pings and drops it (`check()` on `online` and `visibilitychange`). Moves are never queued; `Match.sync` calls `turn()` again so the autopilot repeats a move that did not leave.
