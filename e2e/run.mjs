@@ -270,6 +270,44 @@ Object.assign(tests, {
     assert.equal(await p.evaluate(() => Math.round(window.__hexodus.stage.camera.fov)), 32)
     assert.equal((await state(p)).n, 0, 'the tap was not a move')
   },
+  // nothing may flash: from picture to picture the brightness of the whole screen changes only a little
+  async flicker() {
+    const p = await open({ viewport: { width: 640, height: 400 } })
+    await p.evaluate(() => (window.__hexodus.stage.frozen = true))
+    await p.click('text=Gegen die KI')
+    await p.click('text=Spiel starten')
+    await p.evaluate(() => window.__hexodus.stage.setQuality('high'))
+    // the second one leaves on the far side: there the camera once flew through the plate
+    for (const [cells, dir] of [[[32, 33, 34], 0], [[14, 8, 3], 1]]) {
+      const worst = await p.evaluate(([cells, dir]) => {
+        const { stage } = window.__hexodus
+        const b = new Uint8Array(62)
+        const [a, m, z] = cells
+        b[a] = b[m] = 1
+        b[z] = 2
+        stage.setBoard(b)
+        for (let i = 0; i < 90; i++) stage.step(1 / 60)
+        void stage.move({ own: [{ from: a, to: m }, { from: m, to: z }], pushed: [{ from: z, to: 61 }], dir, inline: true, captured: true })
+        const c = new OffscreenCanvas(64, 40)
+        const x = c.getContext('2d', { willReadFrequently: true })
+        let before = null
+        let worst = [0, 0]
+        for (let i = 0; i < 620; i++) {
+          stage.step(1 / 60)
+          stage.draw()
+          x.drawImage(stage.renderer.domElement, 0, 0, 64, 40)
+          const d = x.getImageData(0, 0, 64, 40).data
+          let s = 0
+          for (let k = 0; k < d.length; k += 4) s += 0.3 * d[k] + 0.59 * d[k + 1] + 0.11 * d[k + 2]
+          s /= 2560
+          if (before !== null && Math.abs(s - before) > worst[0]) worst = [Math.abs(s - before), i / 60]
+          before = s
+        }
+        return worst
+      }, [cells, dir])
+      assert.ok(worst[0] < 9, `brightness jumps by ${worst[0].toFixed(1)} of 255 after ${worst[1].toFixed(2)} s`)
+    }
+  },
   // the line drops while the autopilot is about to move: it must go on after the reconnect
   async cheatOffline() {
     const { black, white } = await pair()

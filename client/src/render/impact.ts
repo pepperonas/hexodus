@@ -1,7 +1,7 @@
 import * as THREE from 'three'
 import { LAVA_Y } from './coords.ts'
 import { COLD, HEAT, shared } from './glsl.ts'
-import type { LavaSim } from './lava.ts'
+import { LAKE_UV, type LavaSim } from './lava.ts'
 
 /** Seconds after the blow at which the hole has closed and its jet shoots up. */
 export const JET = 0.46
@@ -115,6 +115,8 @@ export class Slabs {
   private warm = 4
   private readonly list = Array.from({ length: this.n }, () => ({ on: false, floats: false, p: new THREE.Vector3(), v: new THREE.Vector3(), q: new THREE.Quaternion(), w: new THREE.Vector3(), s: new THREE.Vector3(), rest: new THREE.Quaternion(), heat: 0, age: 0 }))
   private readonly heat: THREE.InstancedBufferAttribute
+  /** How firmly each lies on the waves, 0–1. */
+  private readonly ride: THREE.InstancedBufferAttribute
   private next = 0
 
   constructor(private readonly sim: LavaSim, private readonly floor: (x: number, z: number) => number) {
@@ -143,12 +145,18 @@ export class Slabs {
     g.computeVertexNormals()
     this.heat = new THREE.InstancedBufferAttribute(new Float32Array(this.n), 1).setUsage(THREE.DynamicDrawUsage)
     g.setAttribute('heat', this.heat)
+    this.ride = new THREE.InstancedBufferAttribute(new Float32Array(this.n), 1).setUsage(THREE.DynamicDrawUsage)
+    g.setAttribute('ride', this.ride)
     this.mesh = new THREE.InstancedMesh(g, new THREE.ShaderMaterial({
-      uniforms: shared,
-      vertexShader: /* glsl */ `attribute float broken, heat; varying float vB, vHeat; varying vec3 vN, vO;
+      uniforms: { ...shared, uSim: sim.map },
+      vertexShader: /* glsl */ `uniform sampler2D uSim; attribute float broken, heat, ride; varying float vB, vHeat; varying vec3 vN, vO;
+        ${LAKE_UV}
         void main() { vB = broken; vHeat = heat; vO = position * 0.31 + float(gl_InstanceID) * 0.173;
           vN = normalize(mat3(instanceMatrix) * normal);
-          gl_Position = projectionMatrix * viewMatrix * instanceMatrix * vec4(position, 1.0); }`,
+          vec4 w = instanceMatrix * vec4(position, 1.0);
+          vec4 s = textureLod(uSim, lakeUv(instanceMatrix[3].xz), 1.5);
+          w.y += ride * (s.g + 0.16 * (1.0 - smoothstep(0.1, 0.8, s.r)));
+          gl_Position = projectionMatrix * viewMatrix * w; }`,
       fragmentShader: /* glsl */ `uniform sampler2D uNoise; varying float vB, vHeat; varying vec3 vN, vO;
         ${HEAT}
         ${COLD}
@@ -257,6 +265,7 @@ export class Slabs {
         if (b.p.y < LAVA_Y - 0.35) b.on = false
       }
       this.heat.array[i] = b.heat
+      this.ride.array[i] = b.floats && b.p.y < LAVA_Y + 0.4 ? Math.min(1, b.age * 4) : 0
       if (!b.on) this.m.makeScale(0, 0, 0)
       else this.m.compose(b.p, b.q, b.s)
       this.mesh.setMatrixAt(i, this.m)
@@ -265,6 +274,6 @@ export class Slabs {
     this.mesh.visible = any || this.warm > 0
     if (!any) return
     this.mesh.instanceMatrix.needsUpdate = true
-    this.heat.needsUpdate = true
+    this.heat.needsUpdate = this.ride.needsUpdate = true
   }
 }

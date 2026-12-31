@@ -7,7 +7,7 @@ import type { Shore } from './rocks.ts'
 /** Thick drops of melt: they stretch in flight, crust over, and sink where they land or cool on the rock. */
 export class Drops {
   readonly mesh: THREE.InstancedMesh<THREE.SphereGeometry, THREE.ShaderMaterial>
-  private readonly n = 220
+  private readonly n = 340
   private readonly p = new Float32Array(this.n * 3)
   private readonly v = new Float32Array(this.n * 3)
   private readonly size = new Float32Array(this.n)
@@ -191,5 +191,46 @@ export class Smoke {
     const x = Math.cos(a) * d
     const z = Math.sin(a) * d
     if (this.shore.floor(x, z) === LAVA_Y) this.puff(x, LAVA_Y + 0.4, z, 1.5 + Math.random() * 1.8, 8 + Math.random() * 6, 0.2 + Math.random() * 0.2)
+  }
+}
+
+/** Glowing motes hanging in the shaft. For an eye that falls past them they are drawn out into streaks: that is all the speed one sees. */
+export class Rush {
+  readonly mesh: THREE.InstancedMesh<THREE.PlaneGeometry, THREE.ShaderMaterial>
+  readonly speed = { value: 0 }
+
+  constructor(n = 240) {
+    const g = new THREE.PlaneGeometry(2, 2)
+    g.setAttribute('seed', new THREE.InstancedBufferAttribute(Float32Array.from({ length: n * 4 }, () => Math.random()), 4))
+    this.mesh = new THREE.InstancedMesh(g, new THREE.ShaderMaterial({
+      transparent: true,
+      side: THREE.DoubleSide,
+      depthWrite: false,
+      blending: THREE.AdditiveBlending,
+      uniforms: { ...shared, uSpeed: this.speed },
+      vertexShader: /* glsl */ `attribute vec4 seed; uniform float uSpeed; varying vec2 vQ; varying float vA;
+        void main() {
+          // a box of them goes with the camera, but each stands still in the world
+          vec3 box = vec3(11.0, 15.0, 11.0);
+          vec3 c = cameraPosition + (fract(seed.xyz - cameraPosition / box) - 0.5) * box;
+          vec3 to = c - cameraPosition;
+          vec3 right = normalize(cross(vec3(0.0, 1.0, 0.0), to));
+          float half_ = 0.012 + abs(uSpeed) * 0.012;
+          vec3 p = c + right * position.x * (0.006 + 0.012 * seed.w) + vec3(0.0, position.y * half_, 0.0);
+          vQ = position.xy;
+          float d = length(to.xz);
+          vA = smoothstep(0.7, 1.6, d) * (1.0 - smoothstep(3.5, 5.5, d)) * (1.0 - smoothstep(5.5, 7.4, abs(to.y))) * smoothstep(3.0, 10.0, abs(uSpeed)) * (0.35 + 0.65 * seed.w);
+          gl_Position = vA <= 0.0 ? vec4(2.0, 2.0, 2.0, 1.0) : projectionMatrix * viewMatrix * vec4(p, 1.0);
+        }`,
+      fragmentShader: /* glsl */ `varying vec2 vQ; varying float vA;
+        ${COLD}
+        void main() {
+          float a = max(0.0, 1.0 - vQ.x * vQ.x) * pow(max(0.0, 1.0 - vQ.y * vQ.y), 1.5) * vA;
+          gl_FragColor = vec4(tint(vec3(5.0, 1.7, 0.4)) * a, 1.0);
+          #include <tonemapping_fragment>
+          #include <colorspace_fragment>
+        }`,
+    }), n)
+    this.mesh.frustumCulled = false
   }
 }

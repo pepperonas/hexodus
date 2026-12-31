@@ -186,6 +186,13 @@ export class Sound implements StageSound {
     this.hiss(1500, 0.4, 0.4, 1.6, { type: 'lowpass', to: 130, attack: 0.012, wet: 0.7 })
     this.hiss(5200, 0.7, 0.07, 2.2, { attack: 0.12, wet: 0.6 })
   }
+  /** The lake throws a fountain: a rumble that swells, then roars and patters down. */
+  erupt(x: number): void {
+    if (!this.ctx) return
+    this.tone(34, 0.5, 1.6, { to: 27, attack: 0.35, pan: x, wet: 0.8 })
+    this.hiss(240, 0.6, 0.34, 1.7, { type: 'lowpass', to: 900, attack: 0.4, pan: x, wet: 0.7 })
+    this.hiss(3200, 0.6, 0.05, 1.8, { attack: 0.5, at: 0.3, pan: x, wet: 0.7 })
+  }
   /** A bubble bursts in the melt: a wet, falling gulp. */
   blurp(k: number, x: number): void {
     if (!this.ctx) return

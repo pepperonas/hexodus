@@ -74,7 +74,7 @@ Gestein im Hintergrund: „Dark Rock“ und „Rock Boulder Cracked“ von [Poly
 
 ### Der Sturz
 
-Eine hinausgeschobene Kugel fällt nach echter Starrkörper-Physik (`client/src/render/physics.ts`, 600 Schritte je Sekunde): Sie rollt mit Reibung bis zur Kante, kippt über deren Rundung, löst sich dort, wo der Anpressdruck null wird, fällt mit 9,8 und behält ihren Drall. In der zähen Schmelze wirken Auftrieb und Widerstand: Sie taucht ein, kommt einmal glühend hoch und versinkt. Zeitlupe ist nur ein langsamer abgespieltes Stück derselben Bahn, beim Kippen und beim Einschlag. Die Kamera fällt mit. Ein Tipp aufs Brett oder eine Taste überspringt die Szene; mit reduzierter Bewegung bleiben Kamera und Zeit normal. Krone, Strahl und Krustenschollen: `client/src/render/impact.ts`.
+Eine hinausgeschobene Kugel fällt nach echter Starrkörper-Physik (`client/src/render/physics.ts`, 600 Schritte je Sekunde): Sie rollt mit Reibung bis zur Kante, kippt über deren Rundung, löst sich dort, wo der Anpressdruck null wird, fällt mit 9,8 und behält ihren Drall. In der zähen Schmelze wirken Auftrieb und Widerstand: Sie taucht ein, kommt einmal glühend hoch und versinkt. Zeitlupe ist nur ein langsamer abgespieltes Stück derselben Bahn, beim Kippen und beim Einschlag. Die Kamera fällt mit. Ein Tipp aufs Brett oder eine Taste überspringt die Szene; mit reduzierter Bewegung bleiben Kamera und Zeit normal. Auf dem Weg nach unten blickt die Kamera steil hinterher, vom Einschlag laufen glühende Risse und eine Druckwelle über den See, und zum Schluss schießt neben dem Brett eine Fontäne hoch. Krone, Strahl und Krustenschollen: `client/src/render/impact.ts`.
 
 ### Stimmen
 

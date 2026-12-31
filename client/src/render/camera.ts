@@ -63,8 +63,9 @@ export class Rig {
   }
 
   /** A camera of its own for a great moment: where it stands and what it looks at; it takes over and gives back softly. */
-  readonly shot = { on: false, at: new THREE.Vector3(), look: new THREE.Vector3() }
-  private mix = 0
+  readonly shot = { on: false, at: new THREE.Vector3(), look: new THREE.Vector3(), fov: 36, roll: 0 }
+  /** How far the shot has taken over, 0–1. */
+  mix = 0
 
   /** Looks after something that falls: towards it and a step back, so that board and lake are both in the picture. */
   follow(p: THREE.Vector3): void {
@@ -116,9 +117,16 @@ export class Rig {
       const e = THREE.MathUtils.smootherstep(this.mix, 0, 1)
       this.eye.set(this.look.x, this.look.y - 0.1, this.look.z).lerp(this.shot.look, e)
       c.position.lerp(this.shot.at, e)
+      // from below the plate back up: in an arc round its edge, not through it
+      const { at } = this.shot
+      const deep = THREE.MathUtils.smoothstep(-at.y, 1, 6) * 4 * e * (1 - e) * 8.5
+      const r = Math.hypot(at.x, at.z) || 1
+      c.position.x += (at.x / r) * deep
+      c.position.z += (at.z / r) * deep
       c.lookAt(this.eye)
       // a narrow window needs a wider lens to hold the same scene
-      fov = THREE.MathUtils.lerp(32, w < h ? 50 : 36, e)
+      fov = THREE.MathUtils.lerp(32, this.shot.fov * (w < h ? 1.39 : 1), e)
+      c.rotateZ(this.shot.roll * e)
     }
     if (c.fov !== fov) c.fov = fov
     if (s > 0.001) {

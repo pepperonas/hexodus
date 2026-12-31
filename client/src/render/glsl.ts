@@ -57,6 +57,8 @@ export const shared = {
   uCold: { value: 0 },
   /** A marble floating in the melt: x, z, and how firmly the melt clings to it (0–1). */
   uFloat: { value: new THREE.Vector3() },
+  /** The last blow of a marble on the lake: x, z, its age in seconds, strength (0 = none). */
+  uShock: { value: new THREE.Vector4() },
   uNoise: { value: null as THREE.Texture | null },
 }
 export const COLD = /* glsl */ `

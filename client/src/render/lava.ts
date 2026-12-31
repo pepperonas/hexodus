@@ -3,7 +3,8 @@ import { LAVA_Y } from './coords.ts'
 import { COLD, HEAT, shared } from './glsl.ts'
 import { LAKE } from './ground.ts'
 
-const HITS = 10
+const HITS = 16
+/** Longest step; every picture advances the lake by exactly its own time, else it would judder. */
 const STEP = 1 / 30
 /** Steps of the past before the first look. */
 const WARM = 60
@@ -28,9 +29,9 @@ export class LavaSim {
   private readonly quad: THREE.Mesh<THREE.BufferGeometry, THREE.ShaderMaterial>
   private readonly cam = new THREE.Camera()
   private readonly hits = Array.from({ length: HITS }, () => new THREE.Vector4())
-  private readonly heats = new Float32Array(HITS)
-  private readonly queue: [number, number, number, number, number][] = []
-  private rest = 0
+  /** Per blow: its heat, and how quickly it warms (per second). */
+  private readonly heats = Array.from({ length: HITS }, () => new THREE.Vector2())
+  private readonly blows: { x: number; z: number; power: number; radius: number; heat: number; time: number; left: number }[] = []
   /** The lake in its former fineness, to be taken over. */
   private old: THREE.WebGLRenderTarget | null = null
   private warm = false
@@ -47,7 +48,7 @@ export class LavaSim {
       uniforms: { ...shared, uPrev: { value: null }, uShore: { value: shore }, uHit: { value: this.hits }, uHeat: { value: this.heats }, uDt: { value: STEP }, uTexel: { value: 1 / size }, uFirst: { value: 1 }, uCopy: { value: 0 } },
       vertexShader: 'varying vec2 vUv; void main() { vUv = position.xy * 0.5 + 0.5; gl_Position = vec4(position.xy, 0.0, 1.0); }',
       fragmentShader: /* glsl */ `precision highp float; precision highp int;
-        uniform sampler2D uPrev, uNoise, uShore; uniform vec4 uHit[${HITS}]; uniform float uHeat[${HITS}];
+        uniform sampler2D uPrev, uNoise, uShore; uniform vec4 uHit[${HITS}]; uniform vec2 uHeat[${HITS}];
         uniform float uTime, uDt, uTexel, uFirst, uCopy; varying vec2 vUv;
         ${FLOW}
         vec2 hash2(ivec2 c) {
@@ -100,8 +101,8 @@ export class LavaSim {
             if (d > 3.0) continue;
             float g = exp(-d * d);
             v += uHit[i].z * g;
-            // the crust breaks along ragged lines
-            T = max(T, uHeat[i] * smoothstep(1.5, 0.75, d + (n2.r - 0.5) * 0.9));
+            // the crust breaks along ragged lines; it takes a moment to glow, a sudden patch of light would flicker
+            T += max(0.0, uHeat[i].x * smoothstep(1.6, 0.6, d + (n2.r - 0.5) * 0.9) - T) * (1.0 - exp(-uDt * uHeat[i].y));
           }
           // thick crust swallows waves, open melt carries them
           v *= exp(-uDt * mix(2.4, 0.9, clamp(T * 1.4, 0.0, 1.0)));
@@ -126,9 +127,10 @@ export class LavaSim {
     return t
   }
 
-  /** A blow on the surface: `power` < 0 pushes it down, `heat` breaks the crust open. */
-  hit(x: number, z: number, power: number, radius: number, heat: number): void {
-    if (this.queue.length < 60) this.queue.push([x, z, power, radius, heat])
+  /** A blow on the surface: `power` < 0 pushes it down, `heat` breaks the crust open; all of it within `time` seconds. */
+  hit(x: number, z: number, power: number, radius: number, heat: number, time = 0.26): void {
+    // when much comes down at once, the small drops are not missed
+    if (this.blows.length < (radius < 0.5 ? HITS - 4 : 48)) this.blows.push({ x, z, power, radius, heat, time, left: time })
   }
 
   /** Changes the fineness; the lake stays as it is. */
@@ -184,29 +186,24 @@ export class LavaSim {
     const before = r.getRenderTarget()
     if (!this.warm) this.age(r, WARM)
     if (this.old) this.takeOver(r)
-    if (dt < STEP * 0.4) {
-      // slow motion: small steps, else the waves would jerk from picture to picture
-      this.quad.material.uniforms.uDt!.value = Math.max(dt, 1e-4)
-      this.pass(r, false)
-      this.quad.material.uniforms.uDt!.value = STEP
-      r.setRenderTarget(before)
-      return
-    }
-    this.rest = Math.min(this.rest + dt, STEP * 3)
-    while (this.rest >= STEP) {
-      this.rest -= STEP
-      this.pass(r, false)
-    }
+    const n = Math.min(3, Math.max(1, Math.ceil(dt / STEP)))
+    const u = this.quad.material.uniforms.uDt!
+    u.value = Math.min(STEP, Math.max(dt / n, 1e-4))
+    for (let i = 0; i < n; i++) this.pass(r, false)
+    u.value = STEP
     r.setRenderTarget(before)
   }
   private pass(r: THREE.WebGLRenderer, quiet: boolean): void {
+    const dt = this.quad.material.uniforms.uDt!.value as number
     for (let i = 0; i < HITS; i++) {
-      const q = quiet ? undefined : this.queue.shift()
-      if (q) {
-        this.hits[i]!.set(q[0], q[1], q[2], q[3])
-        this.heats[i] = q[4]
+      const b = quiet ? undefined : this.blows[i]
+      if (b) {
+        this.hits[i]!.set(b.x, b.z, (b.power * Math.min(b.left, dt)) / b.time, b.radius)
+        this.heats[i]!.set(b.heat, 3.2 / b.time)
+        b.left -= dt
       } else this.hits[i]!.set(0, 0, 0, 0)
     }
+    if (!quiet) for (let i = Math.min(HITS, this.blows.length) - 1; i >= 0; i--) if (this.blows[i]!.left <= 0) this.blows.splice(i, 1)
     this.quad.material.uniforms.uPrev!.value = this.a.texture
     r.setRenderTarget(this.b)
     r.render(this.quad, this.cam)
@@ -249,7 +246,7 @@ export function lavaSurface(sim: LavaSim, shore: THREE.Texture, uCrust: { value:
         vP = w.xyz;
         vec4 mv = viewMatrix * w; vD = -mv.z; gl_Position = projectionMatrix * mv;
       }`,
-    fragmentShader: /* glsl */ `uniform float uTime, uFire; uniform sampler2D uNoise, uSim, uShore, uCrust; varying vec3 vP; varying float vD;
+    fragmentShader: /* glsl */ `uniform float uTime, uFire; uniform vec4 uShock; uniform sampler2D uNoise, uSim, uShore, uCrust; varying vec3 vP; varying float vD;
       ${HEAT}
       ${COLD}
       ${FLOW}
@@ -293,12 +290,31 @@ export function lavaSurface(sim: LavaSim, shore: THREE.Texture, uCrust: { value:
 
         // where the melt lies open, torn along the cracks of the stone
         float tear = T + (0.5 - rock) * 0.55 + sin(phase) * 0.05 * rope;
+        // a marble struck: a wave of pressure runs out and lets the fire show through the cracks, and the crust splits
+        // into rays from the hole; both fade as they cool
+        float shock = 0.0, ray = 0.0;
+        if (uShock.w > 0.0) {
+          vec2 sp = p - uShock.xy;
+          float sd = length(sp), age = uShock.z;
+          float front = 1.0 + 15.0 * (1.0 - exp(-age * 1.1));
+          shock = exp(-pow((sd - front) / (0.7 + age * 0.9), 2.0)) * exp(-age * 1.2);
+          vec4 jag = texture2D(uNoise, sp * 0.055 + 0.31), fine2 = texture2D(uNoise, sp * 0.21);
+          float an = atan(sp.y, sp.x) / 6.2831853 * 11.0 + (jag.r - 0.5) * 3.0 + (fine2.g - 0.5) * 0.7;
+          float id = floor(an);
+          float len = 3.2 + 5.5 * fract(sin(id * 91.7) * 437.5);
+          float reach = len * (1.0 - exp(-age * 5.0));
+          float off = abs(fract(an) - 0.5) * sd * 0.571;
+          float w = 0.02 + 0.13 * max(0.0, 1.0 - sd / len) * (0.5 + fine2.b);
+          ray = (1.0 - smoothstep(w * 0.35, w + 0.05, off)) * smoothstep(reach, reach - 0.7, sd) * smoothstep(0.35, 0.8, sd) * exp(-age * 0.62);
+          shock *= uShock.w; ray *= uShock.w;
+        }
+        tear += shock * 0.34;
         float open = smoothstep(0.56, 0.74, tear);
         float veins = smoothstep(0.44, 0.18, st.b) * smoothstep(0.1, 0.5, T) + smoothstep(0.34, 0.12, st.a) * smoothstep(0.24, 0.6, T) * 0.7;
         // a thin skin forms on it and tears again
         vec4 fl = texture2D(uNoise, p * 0.085 - v * (f0 - 0.5) * PERIOD * 0.085 + (hi.ba - 0.5) * 0.16);
         float skin = smoothstep(0.36, 0.66, fl.g * 0.6 + st.a * 0.4 + (0.9 - T) * 0.35);
-        float slosh = clamp(s.g * 0.5 + length(vec2(dx.g, dz.g)) * 0.5, -0.3, 0.6);
+        float slosh = clamp(s.g * 0.22 + length(vec2(dx.g, dz.g)) * 0.22, -0.16, 0.34);
         float heatv = open * (0.44 + 0.5 * smoothstep(0.55, 1.05, T) + 0.24 * (fl.r - 0.5) + slosh) * (1.0 - 0.62 * skin * (1.0 - smoothstep(0.85, 1.1, T)));
         heatv += (1.0 - open) * (veins * (0.3 + 0.28 * T) + smoothstep(0.12, 0.62, T) * 0.17 * (1.15 - rock));
         // the rift itself: a crooked bright line, thin where it is closing, white where it has just torn
@@ -306,6 +322,8 @@ export function lavaSurface(sim: LavaSim, shore: THREE.Texture, uCrust: { value:
         float glint = texture2D(uNoise, p * 0.05 + uTime * vec2(0.004, -0.003)).g;
         float line = (1.0 - smoothstep(0.006, 0.026 + 0.05 * T, gap)) * smoothstep(0.1, 0.42, T);
         heatv = max(heatv, line * (0.4 + 0.42 * T + 0.5 * (glint - 0.45)));
+        heatv += shock * smoothstep(0.62, 0.2, rock) * 0.5;
+        heatv = max(heatv, ray * (0.86 + 0.3 * (st.a - 0.5)));
         heatv += exp(-max(gap, 0.0) * 22.0) * smoothstep(0.1, 0.5, T) * 0.13 * (1.2 - rock) * (1.0 - open);
         float fire = mix(0.22, 1.0, min(uFire, 1.0));
         heatv *= fire * (1.0 + 0.12 * max(0.0, uFire - 1.0));
