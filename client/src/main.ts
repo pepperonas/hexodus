@@ -15,6 +15,7 @@ import type { QualitySetting } from './render/quality.ts'
 import { Stage } from './render/stage.ts'
 import { keepGame, load, save, savedGame } from './store.ts'
 import { Tour } from './tour.ts'
+import { Caption } from './ui/caption.ts'
 import { h, icon } from './ui/dom.ts'
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T
@@ -30,6 +31,9 @@ const sound = new Sound()
 sound.set(S.volume, S.muted)
 codeHere()
 const stage = await Stage.create(canvas, S.quality, { ground, photos }, pause, (p, what) => progress(p, what && t(({ rock: 'bootRock', fire: 'bootFire', load: 'bootLoad', polish: 'bootPolish' } as const)[what])))
+const caption = new Caption($('caption'), () => stage.reduced)
+sound.onSpeech = (e) => caption.show(e)
+sound.onSpeechStop = () => caption.stop()
 const attract = new Attract(stage)
 
 let match: Match | null = null

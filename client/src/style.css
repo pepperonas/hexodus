@@ -1,5 +1,9 @@
 @font-face { font-family: Oxanium; src: url('@fontsource-variable/oxanium/files/oxanium-latin-wght-normal.woff2') format('woff2'); font-weight: 200 800; font-display: swap; }
 @font-face { font-family: Figtree; src: url('@fontsource-variable/figtree/files/figtree-latin-wght-normal.woff2') format('woff2'); font-weight: 300 900; font-display: swap; }
+@font-face { font-family: 'Pirata One'; src: url('@fontsource/pirata-one/files/pirata-one-latin-400-normal.woff2') format('woff2'); font-weight: 400; font-style: normal; font-display: swap; }
+@font-face { font-family: 'Cormorant Garamond'; src: url('@fontsource/cormorant-garamond/files/cormorant-garamond-latin-700-italic.woff2') format('woff2'); font-weight: 700; font-style: italic; font-display: swap; }
+@font-face { font-family: 'Cinzel Decorative'; src: url('@fontsource/cinzel-decorative/files/cinzel-decorative-latin-900-normal.woff2') format('woff2'); font-weight: 900; font-style: normal; font-display: swap; }
+@font-face { font-family: 'Uncial Antiqua'; src: url('@fontsource/uncial-antiqua/files/uncial-antiqua-latin-400-normal.woff2') format('woff2'); font-weight: 400; font-style: normal; font-display: swap; }
 
 :root {
   --void: #0a0706;
@@ -283,6 +287,75 @@ button { cursor: pointer; }
   #coach { left: var(--sl); transform: none; width: 270px; padding: 12px 14px; font-size: 14.5px; }
   #coach h2 { font-size: 18px; }
 }
+/* ---- BAM! BAM! BAM! kinetic voice captions ---- */
+#caption { position: fixed; inset: 0; z-index: 15; pointer-events: none; overflow: hidden; user-select: none; -webkit-user-select: none; transition: opacity 0.58s ease, transform 0.58s ease, filter 0.58s ease; }
+#caption.cap-exit { opacity: 0; transform: scale(1.06) translateY(-16px); filter: blur(10px); }
+.cap-flash { position: absolute; inset: 0; opacity: 0; background: radial-gradient(circle at var(--fx, 50%) var(--fy, 55%), rgba(255, 208, 126, 0.44), rgba(255, 76, 12, 0.16) 36%, transparent 66%); }
+.cap-f .cap-flash { background: radial-gradient(circle at var(--fx, 50%) var(--fy, 55%), rgba(255, 245, 230, 0.36), rgba(215, 148, 92, 0.14) 36%, transparent 66%); }
+.cap-flash.hit { animation: cap-flash-hit 0.42s ease-out forwards; }
+@keyframes cap-flash-hit { 0% { opacity: 0.92; } 100% { opacity: 0; } }
+.cap-fx { position: absolute; inset: 0; width: 100%; height: 100%; }
+.cap-field { position: absolute; inset: 7% 4%; perspective: 750px; }
+.cap-field.jolt { animation: cap-jolt 0.2s cubic-bezier(0.2, 0.9, 0.3, 1); }
+.cap-field.jolt-big { animation: cap-jolt-big 0.3s cubic-bezier(0.16, 0.9, 0.3, 1); }
+@keyframes cap-jolt { 0% { transform: translate(0, 0); } 25% { transform: translate(-3px, 3px); } 60% { transform: translate(2px, -2px); } 100% { transform: translate(0, 0); } }
+@keyframes cap-jolt-big { 0% { transform: translate(0, 0) scale(1); } 20% { transform: translate(-6px, 5px) scale(1.018); } 48% { transform: translate(5px, -4px) scale(1.01); } 100% { transform: translate(0, 0) scale(1); } }
+.cap-slot { position: absolute; left: var(--x); top: var(--y); transform: translate(-50%, -50%) rotate(var(--tilt)); z-index: var(--z, 2); white-space: nowrap; max-width: 88vw; }
+.cap-w { display: inline-block; opacity: 0; will-change: transform, opacity, filter; transform-origin: center 60%; }
+.cap-w.older { opacity: 0.56 !important; filter: brightness(0.74) drop-shadow(0 4px 12px rgba(0, 0, 0, 0.96)) !important; transition: opacity 0.42s ease, filter 0.42s ease; }
+.cap-w.accent.older { opacity: 0.76 !important; filter: brightness(0.86) drop-shadow(0 4px 16px rgba(0, 0, 0, 0.98)) drop-shadow(0 0 18px rgba(255, 95, 20, 0.45)) !important; }
+/* 1 · Diablo Sanctuary (Cinzel Decorative) */
+.cap-sanctuary .cap-w { font: 900 clamp(24px, 4.5vw, 56px)/1.12 'Cinzel Decorative', Georgia, serif; letter-spacing: 0.04em; background: linear-gradient(180deg, #fff8e6 0%, #ffc478 44%, #ff6c1a 82%, #9a1b04 100%); -webkit-background-clip: text; background-clip: text; color: transparent; filter: drop-shadow(0 5px 16px rgba(0, 0, 0, 1)) drop-shadow(0 0 22px rgba(255, 88, 18, 0.72)); }
+.cap-f.cap-sanctuary .cap-w { background: linear-gradient(180deg, #ffffff 0%, #f7e9d8 48%, #d7a57c 86%, #7d4c2c 100%); -webkit-background-clip: text; background-clip: text; filter: drop-shadow(0 5px 16px rgba(0, 0, 0, 1)) drop-shadow(0 0 22px rgba(255, 224, 190, 0.6)); }
+.cap-sanctuary .cap-w.accent { font-size: clamp(32px, 6.2vw, 76px); }
+.cap-sanctuary .cap-w.in { animation: cap-slam 0.5s cubic-bezier(0.12, 0.96, 0.22, 1) forwards; }
+@keyframes cap-slam {
+  0%   { opacity: 0; transform: scale(2.5) translateY(-18px) rotate(var(--rot)); filter: blur(11px) brightness(2.6) drop-shadow(0 0 46px rgba(255, 130, 30, 1)); }
+  42%  { opacity: 1; transform: scale(0.91) translateY(3px) rotate(0deg); filter: blur(0) brightness(1.45) drop-shadow(0 5px 18px rgba(0, 0, 0, 1)) drop-shadow(0 0 36px rgba(255, 100, 20, 1)); }
+  72%  { transform: scale(1.05) translateY(-1px); }
+  100% { opacity: 1; transform: scale(1) translateY(0); filter: blur(0) brightness(1) drop-shadow(0 5px 16px rgba(0, 0, 0, 1)) drop-shadow(0 0 22px rgba(255, 88, 18, 0.72)); }
+}
+
+/* 2 · Runen der Tiefe (Uncial Antiqua) */
+.cap-runes .cap-w { font: 400 clamp(25px, 4.6vw, 56px)/1.16 'Uncial Antiqua', Georgia, serif; letter-spacing: 0.03em; color: #ffe3be; text-shadow: 0 3px 0 #260702, 0 8px 22px rgba(0, 0, 0, 1), 0 0 20px rgba(255, 86, 18, 0.95), 0 0 44px rgba(210, 36, 6, 0.7); }
+.cap-f.cap-runes .cap-w { color: #fffbf4; text-shadow: 0 3px 0 #2a1811, 0 8px 22px rgba(0, 0, 0, 1), 0 0 20px rgba(255, 224, 190, 0.88), 0 0 40px rgba(215, 138, 78, 0.58); }
+.cap-runes .cap-w.accent { font-size: clamp(33px, 6.2vw, 76px); }
+.cap-runes .cap-w.in { animation: cap-erupt 0.56s cubic-bezier(0.14, 0.94, 0.22, 1) forwards; }
+@keyframes cap-erupt {
+  0%   { opacity: 0; transform: translateY(52px) rotateX(72deg) scale(0.65); filter: blur(12px) brightness(2.4); }
+  46%  { opacity: 1; transform: translateY(-8px) rotateX(-10deg) scale(1.13); filter: blur(0) brightness(1.5); }
+  74%  { transform: translateY(2px) rotateX(3deg) scale(0.97); }
+  100% { opacity: 1; transform: translateY(0) rotateX(0deg) scale(1); filter: blur(0) brightness(1); }
+}
+
+/* 4 · Schwarze Chronik (Pirata One) */
+.cap-chronik .cap-w { font: 400 clamp(30px, 5.6vw, 72px)/1.05 'Pirata One', serif; letter-spacing: 0.03em; background: linear-gradient(180deg, #fff2d8 0%, #ffb060 48%, #e03c08 100%); -webkit-background-clip: text; background-clip: text; color: transparent; filter: drop-shadow(0 6px 18px rgba(0, 0, 0, 1)) drop-shadow(0 0 26px rgba(255, 70, 12, 0.8)); }
+.cap-f.cap-chronik .cap-w { background: linear-gradient(180deg, #ffffff 0%, #f3e2d4 52%, #b87e56 100%); -webkit-background-clip: text; background-clip: text; filter: drop-shadow(0 6px 18px rgba(0, 0, 0, 1)) drop-shadow(0 0 26px rgba(255, 224, 194, 0.65)); }
+.cap-chronik .cap-w.accent { font-size: clamp(40px, 7.6vw, 98px); }
+.cap-chronik .cap-w.in { animation: cap-smash 0.48s cubic-bezier(0.1, 0.98, 0.18, 1) forwards; }
+@keyframes cap-smash {
+  0%   { opacity: 0; transform: scale(2.9) rotate(var(--rot)) translateY(-20px); filter: blur(10px) drop-shadow(-9px 0 18px rgba(255, 40, 0, 1)) drop-shadow(9px 0 18px rgba(255, 225, 130, 1)); }
+  36%  { opacity: 1; transform: scale(0.87) rotate(calc(var(--rot) * -0.28)) translateY(5px); filter: blur(0) drop-shadow(-4px 0 12px rgba(255, 60, 0, 0.95)) drop-shadow(4px 0 12px rgba(255, 215, 120, 0.85)); }
+  66%  { transform: scale(1.08) rotate(0deg); }
+  100% { opacity: 1; transform: scale(1) rotate(0deg); filter: blur(0) drop-shadow(0 6px 18px rgba(0, 0, 0, 1)) drop-shadow(0 0 28px rgba(255, 70, 12, 0.82)); }
+}
+
+/* 5 · Geschmolzene Inschrift (Cormorant Garamond Italic) */
+.cap-inschrift .cap-w { font: italic 700 clamp(28px, 5vw, 66px)/1.08 'Cormorant Garamond', Georgia, serif; letter-spacing: 0.015em; color: #f6eadc; text-shadow: 0 4px 18px rgba(0, 0, 0, 1), 0 0 20px rgba(255, 118, 42, 0.6); }
+.cap-inschrift .cap-w.now { color: #fff8ea; text-shadow: 0 4px 20px rgba(0, 0, 0, 1), 0 0 30px rgba(255, 145, 48, 1), 0 0 54px rgba(255, 66, 12, 0.85); }
+.cap-f.cap-inschrift .cap-w { text-shadow: 0 4px 18px rgba(0, 0, 0, 1), 0 0 20px rgba(255, 215, 175, 0.58); }
+.cap-f.cap-inschrift .cap-w.now { color: #ffffff; text-shadow: 0 4px 20px rgba(0, 0, 0, 1), 0 0 30px rgba(255, 235, 210, 0.98), 0 0 54px rgba(220, 155, 100, 0.68); }
+.cap-inschrift .cap-w.accent { font-size: clamp(36px, 6.8vw, 88px); }
+.cap-inschrift .cap-w.in { animation: cap-sweep 0.52s cubic-bezier(0.16, 0.92, 0.24, 1) forwards; }
+@keyframes cap-sweep {
+  0%   { opacity: 0; transform: translateY(28px) scale(0.75) skewX(16deg); letter-spacing: 0.14em; filter: blur(10px) brightness(2); }
+  52%  { opacity: 1; transform: translateY(-4px) scale(1.08) skewX(-3deg); letter-spacing: 0.02em; filter: blur(0) brightness(1.35); }
+  100% { opacity: 1; transform: translateY(0) scale(1) skewX(0deg); letter-spacing: 0.015em; filter: blur(0) brightness(1); }
+}
+.cap-still .cap-field { display: grid; place-items: center; }
+.cap-plain { margin: 0; max-width: min(86vw, 760px); text-align: center; text-wrap: balance; font: 400 clamp(26px, 4.4vw, 50px)/1.18 'Pirata One', serif; color: var(--bone); text-shadow: 0 4px 18px rgba(0, 0, 0, 1); }
+.cap-f.cap-still .cap-plain { font: italic 700 clamp(26px, 4.4vw, 50px)/1.2 'Cormorant Garamond', Georgia, serif; }
+
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation-duration: 0.01ms !important; transition-duration: 0.01ms !important; transition-delay: 0s !important; }
 }

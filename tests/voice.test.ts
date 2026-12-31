@@ -2,6 +2,7 @@ import { existsSync, statSync } from 'node:fs'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import { BLACK, WHITE } from '../shared/game/index.ts'
+import { DROP_TEXTS, END_ONYX_TEXTS, END_PEARL_TEXTS, GREET_TEXTS } from '../client/src/audio/texts.ts'
 import {
   END_COUNT,
   END_LONG_FROM,
@@ -102,6 +103,19 @@ describe('voice deck', () => {
     store.setItem(VOICE_KEY, '{bad json')
     const c = new VoiceDeck({ store, rng: rng(3) })
     expect(c.draw()).toBeGreaterThanOrEqual(1)
+  })
+
+  it('keeps all 200 German voice texts unique and clean', () => {
+    expect(DROP_TEXTS).toHaveLength(VOICE_COUNT)
+    expect(GREET_TEXTS).toHaveLength(GREET_COUNT)
+    expect(END_ONYX_TEXTS).toHaveLength(END_COUNT)
+    expect(END_PEARL_TEXTS).toHaveLength(END_COUNT)
+    const all = [...DROP_TEXTS, ...GREET_TEXTS, ...END_ONYX_TEXTS, ...END_PEARL_TEXTS]
+    expect(new Set(all).size).toBe(all.length)
+    for (const line of all) {
+      expect(line.trim().length).toBeGreaterThan(4)
+      expect(line).not.toMatch(/abalone|autopilot|cheat/i)
+    }
   })
 
   it('ships all 350 mp3 voice files (200 drops, 100 greetings, 50 game-end verdicts)', () => {

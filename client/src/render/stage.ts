@@ -585,10 +585,10 @@ export class Stage {
     const pace = (t: number): number => {
       if (!grand) return this.reduced ? 1 : t < leaves + 0.1 ? 0.45 : 1
       const tip = 1 - 0.87 * S(t, tips - 0.06, tips + 0.05) * (1 - S(t, leaves + 0.02, leaves + 0.42))
-      const burst = 1 - 0.89 * S(t, strikes - 0.08, strikes - 0.01) * (1 - S(t, strikes + 0.3, strikes + 0.56))
-      const jet = 1 - 0.56 * S(t, strikes + 0.34, strikes + 0.52) * (1 - S(t, strikes + 1.0, strikes + 1.35))
+      const burst = 1 - 0.925 * S(t, strikes - 0.16, strikes - 0.025) * (1 - S(t, strikes + 0.065, strikes + 0.37))
+      const jet = 1 - 0.48 * S(t, strikes + 0.24, strikes + 0.52) * (1 - S(t, strikes + 1.0, strikes + 1.35))
       // a breath of slowness on the way down too: 15 units take but a second and a half
-      const air = 1 - 0.42 * S(t, leaves + 0.35, leaves + 0.65)
+      const air = 1 - 0.42 * S(t, leaves + 0.35, leaves + 0.65) * (1 - S(t, strikes - 0.72, strikes - 0.18))
       return Math.min(tip, burst, jet, t < strikes ? air : 1)
     }
     if (grand) this.sound?.tip(Math.max(0.3, (leaves - tips) / 0.24), p.x / 5)
@@ -627,24 +627,29 @@ export class Stage {
         const f = down(p.y, 0.1, -3.2)
         const g = down(p.y, -4, LAVA_Y + 1)
         // on the way down it hangs almost straight above the marble: beneath it the lake rushes up
-        const dive = down(p.y, -0.8, -4.5) * (1 - down(p.y, -11, LAVA_Y + 0.6))
-        const wide = THREE.MathUtils.lerp(3.5, 4.4, g) * narrow * (1 - 0.82 * dive)
-        const away = THREE.MathUtils.lerp(1.7, 1.5, g) * (1 - 0.48 * dive)
-        // … it falls behind at first, then catches up and settles just above the lake
-        const high = THREE.MathUtils.lerp(1.25, 3.3, f) * (1 - g) + 2.0 * narrow * g + 2.6 * dive
-        const y = Math.max(p.y, LAVA_Y) + high
-        // it draws back from the blast so the full towering crown and geyser stay in frame
-        const slowly = state >= 2 ? -1.55 * S(t, strikes, strikes + 0.45) : 0
-        at.set(p.x + tx * (wide - slowly) + out.x * (away + slowly), y, p.z + tz * (wide - slowly) + out.z * (away + slowly))
+        const dive = down(p.y, -0.8, -4.5) * (1 - down(p.y, -7, LAVA_Y + 2))
+        const age = t - strikes
+        // Brake before contact. Recoil with the sheet, then circle in to follow the sinking stone.
+        const brake = S(age, -0.45, -0.055)
+        const recoil = S(age, 0, 0.39)
+        const settle = S(age, 1.05, 2.45)
+        const orbit = 0.46 - 0.62 * recoil - 0.58 * settle
+        const radius = (3.9 - 2.8 * dive - 0.72 * brake + 2.85 * recoil - 3.48 * settle) * narrow
+        const wide = radius * Math.cos(orbit)
+        const away = radius * Math.sin(orbit)
+        const high = THREE.MathUtils.lerp(1.25, 3.3, f) * (1 - g) + 1.45 * narrow * g + 1.65 * dive
+        const y = Math.max(p.y, LAVA_Y + 0.32) + high + 0.67 * recoil - 1.12 * settle
+        at.set(p.x + tx * wide + out.x * away, y, p.z + tz * wide + out.z * away)
         at.y = Math.max(at.y, this.abyss.floor(at.x, at.z) + 1.4)
-        look.set(p.x, Math.max(p.y, LAVA_Y + 0.85 * g), p.z)
+        const target = 0.24 + 0.78 * S(age, 0, 0.28) - 0.92 * settle
+        look.set(p.x, Math.max(p.y, LAVA_Y + target), p.z)
         // the eye is never quite as quick as the ball
         const k = shot.on ? 1 - Math.exp(-dt * 16) : 1
         shot.at.lerp(at, k)
-        shot.look.lerp(look, shot.on ? 1 - Math.exp(-dt * 22) : 1)
+        shot.look.lerp(look, shot.on ? 1 - Math.exp(-dt * (22 + 35 * brake)) : 1)
         const flying = state === 1 ? down(p.y, -0.5, -6) : 0
         const ease = 1 - Math.exp(-dt * 6)
-        shot.fov += (36 + 20 * flying - shot.fov) * (shot.on ? ease : 1)
+        shot.fov += (36 + 20 * flying * (1 - brake) + 7 * recoil - 9 * settle - shot.fov) * (shot.on ? ease : 1)
         shot.roll += (side * 0.18 * dive - shot.roll) * (shot.on ? ease : 1)
         this.abyss.rush.value = state === 1 ? (t - leaves) * G * 1.45 : this.abyss.rush.value * Math.exp(-dt * 14)
         // the shaft trembles more and more
@@ -653,7 +658,9 @@ export class Stage {
       }
       if (state === 1 && t >= strikes) {
         state = 2
-        this.abyss.splash(p.x, p.z, dir.x * speed * 0.9, dir.z * speed * 0.9)
+        // Use the actual velocity off the curved rim and the contact point between frames.
+        read(track, track.pos, 3, strikes - 0.02, now)
+        this.abyss.splash(hx, hz, (hx - now[0]!) / 0.02, (hz - now[2]!) / 0.02)
         this.sound?.splash()
         this.blaze = 340
         this.board.pulse(0, 0, 2.0)
@@ -664,14 +671,16 @@ export class Stage {
       }
       if (state >= 2) {
         const age = t - strikes
-        glow.value = Math.min(1.15, 0.65 + age * 0.35)
+        glow.value = 0.85 + 0.3 * S(age, 0, 1.4)
         m.mesh.material.coat.value = S(age, 0.02, 0.2) * (1 - 0.45 * S(age, 1, 1.8)) + 0.6 * S(age, 2, 2.9)
         shared.uFloat.value.set(p.x, p.z, S(age, 0.75, 1.1) * (1 - S(age, track.gone - strikes - 0.5, track.gone - strikes)))
         if (age > 1.1) this.abyss.simmer(p.x, p.z, 0.85 * (1 - S(age, 1.9, 3.1)))
         // the lake erupts in fury while the camera is still watching
         if (state === 2 && age > 1.45 && !this.reduced) {
           state = 3
-          this.abyss.erupt(p.x, p.z)
+          // Vent behind the sinking marble so the fountain silhouettes it instead of hiding it.
+          const back = grand ? 1.65 : 0
+          this.abyss.erupt(p.x - tx * back + out.x * back * 0.34, p.z - tz * back + out.z * back * 0.34)
           this.sound?.erupt?.(p.x / 14)
           this.blaze = 180
           if (grand) {
@@ -679,7 +688,7 @@ export class Stage {
             this.impact = Math.max(this.impact, 0.55)
           }
         }
-        if (age > (grand ? 2.15 : 0.9)) end()
+        if (!grand && age > 0.9) end()
       }
       if (t < track.gone) return true
       end()
@@ -898,6 +907,6 @@ export class Stage {
   }
 
   get busy(): boolean {
-    return this.jobs.size > 0
+    return this.jobs.size > 0 || this.rig.mix > 0.01
   }
 }

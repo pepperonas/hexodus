@@ -1,7 +1,10 @@
 import * as THREE from 'three'
 import { BLACK, type Color } from '../../../shared/game/index.ts'
-import { MARBLE_R } from './coords.ts'
+import { LAVA_Y, MARBLE_R } from './coords.ts'
 import { COLD, HEAT, shared } from './glsl.ts'
+import { LAKE_UV } from './lava.ts'
+
+export const lakeReflection = { value: null as THREE.Texture | null }
 
 export interface MarbleMat extends THREE.MeshPhysicalMaterial {
   glow: { value: number }
@@ -21,11 +24,12 @@ export function marbleMaterial(color: Color): MarbleMat {
   m.coat = { value: 0 }
   m.customProgramCacheKey = () => (black ? 'onyx' : 'pearl')
   m.onBeforeCompile = (s) => {
-    Object.assign(s.uniforms, shared, { uGlow: m.glow, uCoat: m.coat })
+    Object.assign(s.uniforms, shared, { uLake: lakeReflection, uGlow: m.glow, uCoat: m.coat })
     s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vP;').replace('#include <begin_vertex>', `#include <begin_vertex>\nvP = position / ${MARBLE_R.toFixed(3)};`)
     s.fragmentShader = s.fragmentShader
       .replace('#include <common>', /* glsl */ `#include <common>
-        uniform float uTime, uFire, uGlow, uCoat; uniform sampler2D uNoise; varying vec3 vP;
+        uniform float uTime, uFire, uGlow, uCoat; uniform sampler2D uNoise, uLake;
+        ${LAKE_UV} varying vec3 vP;
         ${HEAT}
         ${COLD}
         vec4 tri(vec3 p, float k) {
@@ -65,6 +69,18 @@ export function marbleMaterial(color: Color): MarbleMat {
     inner.call(m, s, r)
     // melt runs down it and sets in patches
     s.fragmentShader = s.fragmentShader.replace('#include <aomap_fragment>', /* glsl */ `#include <aomap_fragment>
+      // Intersect the reflected view ray with the lake in world space.
+      vec3 worldP = cameraPosition - transpose(mat3(viewMatrix)) * vViewPosition;
+      if (worldP.y < -1.0) {
+        vec3 ray = transpose(mat3(viewMatrix)) * reflect(-normalize(vViewPosition), normal);
+        float height = max(0.0, worldP.y - (${LAVA_Y.toFixed(1)}));
+        vec2 point = worldP.xz + ray.xz * height / max(0.035, -ray.y);
+        vec2 lake = lakeUv(point);
+        float visible = smoothstep(0.02, 0.23, -ray.y) * (1.0 - smoothstep(0.4, 0.5, max(abs(lake.x - 0.5), abs(lake.y - 0.5))));
+        float temperature = textureLod(uLake, lake, 0.45 + height * 0.13).r;
+        float grazing = 1.0 - clamp(dot(normalize(vViewPosition), normal), 0.0, 1.0);
+        totalEmissiveRadiance += tint(heat(0.26 + 0.71 * temperature)) * visible * (0.43 + grazing * grazing) * smoothstep(1.0, 5.0, -worldP.y);
+      }
       if (uCoat > 0.0) {
         vec4 a = tri(vP, 0.21), b = tri(vP + a.rgb * 0.4, 0.55);
         float thick = a.r * 0.6 + b.g * 0.4 + uCoat * 0.75 - 0.72;

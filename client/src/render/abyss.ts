@@ -1,3 +1,4 @@
+import { lakeReflection } from './marbles.ts'
 import * as THREE from 'three'
 import { LAVA_Y } from './coords.ts'
 import { Drops, Rush, Smoke } from './fx.ts'
@@ -315,6 +316,7 @@ export async function makeAbyss(photos: { crust: Promise<Blob>; basalt: Promise<
       if (sh.w > 0 && (sh.z += dt) > 7) sh.w = 0
       rush.mesh.visible = Math.abs(rush.speed.value) > 3 || rushWarm-- > 0
       sim.update(renderer, dt)
+      lakeReflection.value = sim.map.value
       for (const e of [...events]) if ((e.t -= dt) <= 0) {
         events.delete(e)
         e.fn()

@@ -1,4 +1,5 @@
 import type { Color } from '../../shared/game/index.ts'
+import { DROP_TEXTS, END_ONYX_TEXTS, END_PEARL_TEXTS, GREET_TEXTS } from './audio/texts.ts'
 import {
   END_COUNT,
   END_F_KEY,
@@ -16,6 +17,14 @@ import {
   type VoiceGender,
 } from './audio/voice.ts'
 import type { StageSound } from './render/stage.ts'
+
+export interface SpeechEvent {
+  text: string
+  gender: VoiceGender
+  kind: 'drop' | 'greet' | 'end'
+  duration: number
+  delay: number
+}
 
 /** All sound is made here: struck stone, rolling, falling, the hiss of the lava, the hum of the deep, and the voices of the abyss. */
 export class Sound implements StageSound {
@@ -43,6 +52,8 @@ export class Sound implements StageSound {
   private greetRaw: Promise<ArrayBuffer | null> | null = null
   /** Voices speak during matches, never during background attract mode or instruction films. */
   voice = false
+  onSpeech: ((e: SpeechEvent) => void) | null = null
+  onSpeechStop: (() => void) | null = null
 
   /** Browsers allow sound only after a gesture. */
   unlock(): void {
@@ -278,6 +289,11 @@ export class Sound implements StageSound {
         el.onended = () => {
           if (this.greetEl === el) this.greetEl = null
         }
+        const text = GREET_TEXTS[id - 1]
+        if (text) {
+          const dur = Number.isFinite(el.duration) && el.duration > 1 ? el.duration : 4.2
+          this.onSpeech?.({ text, gender, kind: 'greet', duration: dur, delay: 0 })
+        }
         onPlayed?.()
       },
       () => {
@@ -304,7 +320,8 @@ export class Sound implements StageSound {
     const load = raw
       ? raw.then((data) => (data && this.ctx ? this.ctx.decodeAudioData(data) : null)).catch(() => null)
       : this.loadAudio(url)
-    void load.then((buf) => this.playVoice(buf, gen, 0.04, false))
+    const text = GREET_TEXTS[id - 1]
+    void load.then((buf) => this.playVoice(buf, gen, 0.04, false, text ? { text, gender: pick.gender, kind: 'greet' } : undefined))
     return true
   }
   /** Preloads the next shuffled drop saying and game-end verdicts so playback starts with zero latency. */
@@ -319,6 +336,7 @@ export class Sound implements StageSound {
   /** Fades out any active abyssal voice line and cancels pending playback. */
   stopVoice(): void {
     this.speechGen++
+    this.onSpeechStop?.()
     if (this.greetEl) {
       this.greetEl.pause()
       this.greetEl = null
@@ -343,7 +361,8 @@ export class Sound implements StageSound {
     const id = this.deck.draw()
     this.stopVoice()
     const gen = this.speechGen
-    void this.loadAudio(voiceUrl(gender, id)).then((buf) => this.playVoice(buf, gen, 0.22, true))
+    const text = DROP_TEXTS[id - 1]
+    void this.loadAudio(voiceUrl(gender, id)).then((buf) => this.playVoice(buf, gen, 0.22, true, text ? { text, gender, kind: 'drop' } : undefined))
     this.primeVoice()
   }
   /** Plays a victory verdict naming Onyx or Pearl when a match ends with a winner. */
@@ -353,10 +372,17 @@ export class Sound implements StageSound {
     const id = this.endDecks[gender].draw()
     this.stopVoice()
     const gen = this.speechGen
-    void this.loadAudio(endUrl(gender, id)).then((buf) => this.playVoice(buf, gen, 0.35, false))
+    const text = (gender === 'm' ? END_ONYX_TEXTS : END_PEARL_TEXTS)[id - 1]
+    void this.loadAudio(endUrl(gender, id)).then((buf) => this.playVoice(buf, gen, 0.35, false, text ? { text, gender, kind: 'end' } : undefined))
     if (this.voice) void this.loadAudio(endUrl(gender, this.endDecks[gender].peek()))
   }
-  private playVoice(buf: AudioBuffer | null, gen: number, delay: number, matchOnly: boolean): void {
+  private playVoice(
+    buf: AudioBuffer | null,
+    gen: number,
+    delay: number,
+    matchOnly: boolean,
+    meta?: { text: string; gender: VoiceGender; kind: 'drop' | 'greet' | 'end' },
+  ): void {
     if (!buf || gen !== this.speechGen || !this.ctx || this.muted || document.hidden) return
     if (matchOnly && !this.voice) return
     const c = this.ctx
@@ -371,6 +397,7 @@ export class Sound implements StageSound {
       if (this.speaking === entry) this.speaking = null
     }
     src.start(c.currentTime + delay)
+    if (meta) this.onSpeech?.({ ...meta, duration: buf.duration, delay })
   }
   private loadAudio(url: string): Promise<AudioBuffer | null> {
     const hit = this.cache.get(url)

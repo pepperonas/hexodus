@@ -234,12 +234,21 @@ export function lavaSurface(sim: LavaSim, shore: THREE.Texture, uCrust: { value:
   g.setIndex(idx)
   const mesh = new THREE.Mesh(g, new THREE.ShaderMaterial({
     uniforms: { ...shared, uSim: sim.map, uShore: { value: shore }, uCrust },
-    vertexShader: /* glsl */ `uniform sampler2D uSim; uniform vec3 uFloat; varying vec3 vP; varying float vD;
+    vertexShader: /* glsl */ `uniform sampler2D uSim; uniform vec3 uFloat; uniform vec4 uShock; varying vec3 vP; varying float vD;
       ${LAKE_UV}
       void main() {
         vec4 w = modelMatrix * vec4(position, 1.0);
         vec4 s = textureLod(uSim, lakeUv(w.xz), 0.0);
         w.y += s.g + 0.16 * (1.0 - smoothstep(0.1, 0.8, s.r));
+        // Resolve the cavity inside the broader simulated wave, then collapse into the jet.
+        if (uShock.w > 0.0 && uShock.z < 0.54) {
+          float age = uShock.z;
+          float r = length(w.xz - uShock.xy);
+          float rim = 0.34 + 1.15 * sqrt(age);
+          float depth = smoothstep(0.0, 0.095, age) * (1.0 - smoothstep(0.21, 0.54, age));
+          float edge = (r - rim) / 0.19;
+          w.y += depth * (0.23 * exp(-edge * edge) - 0.86 * (1.0 - smoothstep(0.0, rim, r)));
+        }
         // thick melt follows what floats in it and creeps up its sides
         float near = length(w.xz - uFloat.xy);
         w.y = mix(w.y, modelMatrix[3].y + 0.2 * exp(-pow(max(0.0, near - 0.4) * 4.0, 2.0)), uFloat.z * (1.0 - smoothstep(0.6, 1.9, near)));
