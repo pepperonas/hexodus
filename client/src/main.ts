@@ -724,7 +724,47 @@ if ('serviceWorker' in navigator && import.meta.env.PROD) {
 
 Ai.failed = () => say(t('update'), 0, { k: 'reload', fn: () => location.reload() })
 addEventListener('online', () => conn?.check())
-document.addEventListener('visibilitychange', () => document.visibilityState === 'visible' && conn?.check())
+
+const GESTURES = ['pointerdown', 'touchend', 'click', 'keydown'] as const
+let welcomeArmed = false
+const disarmWelcome = () => {
+  if (!welcomeArmed) return
+  welcomeArmed = false
+  for (const ev of GESTURES) removeEventListener(ev, onWelcomeGesture, true)
+}
+const onWelcomeGesture = () => {
+  sound.unlock()
+  if (sound.greet()) disarmWelcome()
+}
+const armWelcome = () => {
+  if (welcomeArmed) return
+  welcomeArmed = true
+  for (const ev of GESTURES) addEventListener(ev, onWelcomeGesture, true)
+}
+const scheduleGreet = () => {
+  armWelcome()
+  sound.tryGreetAuto(armWelcome, disarmWelcome)
+}
+
+let hiddenAt = 0
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden) {
+    hiddenAt = Date.now()
+    return
+  }
+  conn?.check()
+  if (hiddenAt && Date.now() - hiddenAt >= 1500 && !tour) {
+    hiddenAt = 0
+    sound.resetGreet()
+    scheduleGreet()
+  }
+})
+addEventListener('pageshow', (e) => {
+  if (e.persisted && !tour) {
+    sound.resetGreet()
+    scheduleGreet()
+  }
+})
 
 labels()
 const params = new URLSearchParams(location.search)
@@ -741,21 +781,11 @@ if (held && !(isCode(room) && room !== held)) {
   connect()
   show(() => sheet(h('h1', {}, t('playOnline')), h('p', {}, t('rejoining')), h('div', { class: 'pulse', 'aria-hidden': 'true' }, h('i'), h('i'), h('i')), h('div', { class: 'stack' }, btn('cancel', home))))
 } else if (isCode(room)) show(invited(room))
-if (!held) {
-  const welcome = () => {
-    removeEventListener('pointerdown', welcome, true)
-    removeEventListener('keydown', welcome, true)
-    sound.unlock()
-    sound.greet()
-  }
-  addEventListener('pointerdown', welcome, { capture: true, once: true })
-  addEventListener('keydown', welcome, { capture: true, once: true })
-}
 stage.onFrame = () => {
   if (stage.frames < 2) return
   stage.onFrame = null
-  if (!held) sound.prepareGreet()
   reveal()
+  if (!held) scheduleGreet()
 }
 // for the browser tests and the picture tools
 Object.assign(window, { __hexodus: { stage, match: () => match, conn: () => conn, sound, attract, tour: () => tour, net: (t: 'resign') => conn?.send({ t }) } })

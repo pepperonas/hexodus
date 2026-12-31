@@ -35,8 +35,10 @@ export class Sound implements StageSound {
   private readonly cache = new Map<string, AudioBuffer>()
   private readonly inflight = new Map<string, Promise<AudioBuffer | null>>()
   private speaking: { src: AudioBufferSourceNode; gain: GainNode } | null = null
+  private greetEl: HTMLAudioElement | null = null
   private speechGen = 0
   private greeted = false
+  private greetingPending = false
   private greetPick: { gender: VoiceGender; id: number } | null = null
   private greetRaw: Promise<ArrayBuffer | null> | null = null
   /** Voices speak during matches, never during background attract mode or instruction films. */
@@ -94,6 +96,7 @@ export class Sound implements StageSound {
   }
   private apply(): void {
     if (this.ctx) this.out.gain.setTargetAtTime(this.muted ? 0 : this.volume, this.ctx.currentTime, 0.05)
+    if (this.greetEl) this.greetEl.volume = this.muted ? 0 : this.volume
   }
 
   private env(g: GainNode, peak: number, attack: number, decay: number, at = 0): number {
@@ -199,6 +202,11 @@ export class Sound implements StageSound {
     })
   }
 
+  /** Allows a fresh greeting when the app is reopened from the background or bfcache. */
+  resetGreet(): void {
+    this.greeted = false
+    this.greetingPending = false
+  }
   /** Pre-fetches the next welcome greeting's bytes before any AudioContext exists (zero console warnings). */
   prepareGreet(): void {
     if (this.greeted || this.muted || this.greetPick) return
@@ -209,9 +217,74 @@ export class Sound implements StageSound {
       .then((r) => (r.ok ? r.arrayBuffer() : null))
       .catch(() => null)
   }
-  /** Plays one diabolical German welcome greeting on the first user gesture when opening the app. */
-  greet(): void {
-    if (this.greeted || !this.ctx || this.muted) return
+  /**
+   * Tries to play a welcome greeting immediately on app open/reopen.
+   * If the browser blocks autoplay until a user gesture, calls `onBlocked` without creating an AudioContext early.
+   */
+  tryGreetAuto(onBlocked: () => void, onPlayed?: () => void): void {
+    if (this.greeted || this.greetingPending || this.muted || document.hidden) return
+    if (this.ctx) {
+      if (this.ctx.state === 'running') {
+        if (this.greet()) onPlayed?.()
+        else onBlocked()
+        return
+      }
+      this.greetingPending = true
+      void this.ctx.resume().then(
+        () => {
+          this.greetingPending = false
+          if (this.ctx?.state === 'running') {
+            if (this.greet()) onPlayed?.()
+            else onBlocked()
+          } else {
+            this.prepareGreet()
+            onBlocked()
+          }
+        },
+        () => {
+          this.greetingPending = false
+          this.prepareGreet()
+          onBlocked()
+        },
+      )
+      return
+    }
+    const gender: VoiceGender = this.greetPick?.gender ?? (Math.random() < 0.5 ? 'm' : 'f')
+    const id = this.greetPick?.id ?? this.greetDeck.peek()
+    this.greetPick = { gender, id }
+    this.greetingPending = true
+    const el = new Audio(greetUrl(gender, id))
+    el.volume = this.muted ? 0 : this.volume
+    void el.play().then(
+      () => {
+        this.greetingPending = false
+        if (this.greeted || this.muted || document.hidden) {
+          el.pause()
+          return
+        }
+        this.greeted = true
+        this.greetDeck.draw()
+        this.greetPick = null
+        this.greetRaw = null
+        this.stopVoice()
+        this.greetEl = el
+        el.onended = () => {
+          if (this.greetEl === el) this.greetEl = null
+        }
+        onPlayed?.()
+      },
+      () => {
+        this.greetingPending = false
+        el.pause()
+        this.prepareGreet()
+        onBlocked()
+      },
+    )
+  }
+  /** Plays one diabolical German welcome greeting on user gesture. Returns true once handled or muted. */
+  greet(): boolean {
+    if (this.greeted || this.muted) return true
+    if (!this.ctx || this.ctx.state !== 'running') return false
     this.greeted = true
     const id = this.greetDeck.draw()
     const pick = this.greetPick?.id === id ? this.greetPick : { gender: (Math.random() < 0.5 ? 'm' : 'f') as VoiceGender, id }
@@ -225,6 +298,7 @@ export class Sound implements StageSound {
       ? raw.then((data) => (data && this.ctx ? this.ctx.decodeAudioData(data) : null)).catch(() => null)
       : this.loadAudio(url)
     void load.then((buf) => this.playVoice(buf, gen, 0.04, false))
+    return true
   }
   /** Preloads the next shuffled drop saying and game-end verdicts so playback starts with zero latency. */
   primeVoice(): void {
@@ -238,6 +312,10 @@ export class Sound implements StageSound {
   /** Fades out any active abyssal voice line and cancels pending playback. */
   stopVoice(): void {
     this.speechGen++
+    if (this.greetEl) {
+      this.greetEl.pause()
+      this.greetEl = null
+    }
     const cur = this.speaking
     this.speaking = null
     if (!cur || !this.ctx) return
