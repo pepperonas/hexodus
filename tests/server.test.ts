@@ -72,6 +72,8 @@ describe('rooms', () => {
     const was = black.last('state')!.you
     t.rooms.message(black, { t: 'rematch' })
     expect(white.last('rematch')).toBeTruthy()
+    t.rooms.message(white, { t: 'resume', v: V, code: t.code, token: white.last('room')!.token })
+    expect(white.last('state')!.rematch).toEqual({ me: false, them: true })
     t.rooms.message(white, { t: 'rematch' })
     expect(black.last('state')!.you).not.toBe(was)
     expect(black.last('state')!.moves).toEqual([])
@@ -88,6 +90,17 @@ describe('rooms', () => {
     expect(c.last('error')!.reason).toBe('version')
     for (let i = 0; i < MAX_FAILED; i++) t.rooms.message(c, { t: 'join', v: V, code: 'AAAAAA', name: '' })
     expect(c.closedWith).toBe(1008)
+  })
+  it('locks a guessing address out before the lookup, a whole IPv6 network at once, and only for a while', () => {
+    const t = table()
+    for (let i = 0; i <= MAX_FAILED; i++) t.rooms.message(new Fake(`2001:db8:1:2::${i.toString(16)}`), { t: 'join', v: V, code: 'AAAAAA', name: '' })
+    const c = new Fake('2001:db8:1:2::ffff')
+    t.rooms.message(c, { t: 'join', v: V, code: t.code, name: '' })
+    expect(c.closedWith).toBe(1008)
+    expect(c.got).toEqual([])
+    t.wait(61_000)
+    t.rooms.message(c, { t: 'join', v: V, code: t.code, name: '' })
+    expect(c.last('state')).toBeTruthy()
   })
   it('keeps the seat of a dropped player and gives the whole game back on resume', () => {
     const t = table()

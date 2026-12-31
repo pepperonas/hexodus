@@ -1,0 +1,29 @@
+# Hexodus
+
+Abalone-style marble game (never use that trademark in the UI, meta tags or images). German docs in README.md; code and commits English.
+
+## Map
+
+- `shared/game` rules: 61 cells, a move is one integer (`moves.ts` explains the encoding), a game is `layout + moves`. Used by client, AI and server.
+- `shared/ai` alpha-beta search (`search.ts`), levels (`levels.ts`). `MASTER` is the autopilot.
+- `shared/net` protocol, `server/` static files + `/ws` rooms in memory. No database, no accounts, no analytics (the privacy page says so).
+- `client/src/match.ts` one game: input, turns, animation queue. `main.ts` panels, online, pointer. `select.ts` pure selection logic. `cheat.ts` the hidden long press.
+- `client/src/render` `stage.ts` (scene, animations, picking), `board.ts` (plate shader), `abyss.ts` (lava, columns, sparks), `marbles.ts`, `camera.ts`, `quality.ts`.
+
+## Rules for changes
+
+- **The autopilot stays invisible**: no word in UI texts, help or protocol, no extra field in a message (`tests/server.test.ts`, e2e `cheat`). It is documented in the README only.
+- Client and server must come from the same tree (`tools/build-id.ts`); a page of another build is told to reload.
+- CSP: `style-src 'self'`, no inline styles in HTML; set styles through the CSSOM. `server/csp.ts` and `deploy/hexodus.celox.io.conf` carry the same string (tested).
+- Changing search weights or levels: re-measure with `npm run arena`. The current centre values beat a steeper set with 78 %; still flatter ones came out even (48 %); `threat: 180` lost 40 of 40.
+- `Searcher.unmake` counts the column from `make`'s result; searching for its end is wrong when another own marble stands right behind (that bug hung the search once). `selfCheck` guards it.
+- The plate mesh is a flat hexagon plus one patch per cell whose rings follow the bowl; a polar grid frayed the bowl edges.
+- `window.__hexodus` is the door for e2e and picture tools. `stage.frozen` + `stage.step()` give repeatable pictures.
+
+- A dead phone socket still calls itself open: `connection.ts` pings and drops it (`check()` on `online` and `visibilitychange`). Moves are never queued; `Match.sync` calls `turn()` again so the autopilot repeats a move that did not leave.
+- Rebuilding the board (undo, sync) must go through `Match.rebuild`, which bumps `era`; queued animations of an older era are dropped.
+- The costly part of a frame is the multisampled half-float target: `high` uses ratio 1.75 and 2 samples (12.5 ms at 1440×900@2 on the M1, 22.7 ms with 2 and 4).
+
+## Deploy
+
+`deploy/deploy.sh` → VPS `/opt/hexodus`, service `hexodus` (127.0.0.1:4289, sandboxed), nginx vHost with the wildcard certificate. `setup` for the first time, `nginx` after vHost changes. A restart ends running online games. Node 20 on the server.

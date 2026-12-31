@@ -8,7 +8,7 @@ export interface WebSocketLike {
   close(code?: number): void
   onopen: (() => void) | null
   onmessage: ((e: { data: unknown }) => void) | null
-  onclose: (() => void) | null
+  onclose: ((e?: { code?: number }) => void) | null
   onerror: ((e: unknown) => void) | null
 }
 
@@ -17,7 +17,15 @@ export const BACKOFF_MS = [500, 1000, 2000, 4000, 8000] as const
 /** Where the room's code and resume token live (per tab: a reload resumes, another tab is another player). */
 export const ROOM_KEY = 'hexodus-room'
 
-export type ConnStatus = 'connecting' | 'open' | 'lost'
+/** Every PING_MS the line is tested; no word from the server within PONG_MS after it: the line is dead. */
+export const PING_MS = 12_000
+export const PONG_MS = 5000
+/** A farewell that could not leave is tried for this long. */
+export const LEAVE_MS = 60_000
+/** The server's close code when the same seat was taken by another tab. */
+const REPLACED = 4000
+
+export type ConnStatus = 'connecting' | 'open' | 'lost' | 'replaced'
 export type RoomKey = { code: string; token: string }
 type StorageLike = Pick<Storage, 'getItem' | 'setItem' | 'removeItem'>
 
@@ -51,6 +59,8 @@ export class Connection {
   private ws: WebSocketLike | null = null
   private attempts = 0
   private timer: unknown = null
+  private beat: unknown = null
+  private leaving = false
   private closed = false
   private key: RoomKey | null
   private resuming = false
@@ -116,6 +126,55 @@ export class Connection {
     }
   }
 
+  /** Leaves the room for good. If the line is down, the farewell follows as soon as it is back: the other player must not wait for nobody. */
+  leave(): void {
+    if (this.closed) return
+    if (!this.key || this.send({ t: 'leave' })) return this.close()
+    const key = this.key
+    this.forget()
+    this.key = key
+    this.leaving = true
+    this.msgCbs.clear()
+    this.statusCbs.clear()
+    this.o.setTimeout(() => this.close(), LEAVE_MS)
+  }
+
+  /** The page came back to the front or the network changed: test the line now, or reconnect without waiting. */
+  check(): void {
+    if (this.closed) return
+    if (this.timer !== null) {
+      this.o.clearTimeout(this.timer)
+      this.timer = null
+      this.attempts = 0
+      this.connect()
+    } else if (this.state === 'open') this.ping()
+  }
+  private ping(): void {
+    this.o.clearTimeout(this.beat)
+    const ws = this.ws
+    const t = this.o.now()
+    this.send({ t: 'ping' })
+    this.beat = this.o.setTimeout(() => {
+      if (this.ws !== ws || !ws) return
+      if (this.lastMessageAt >= t) {
+        this.beat = this.o.setTimeout(() => this.ws === ws && this.ping(), PING_MS)
+        return
+      }
+      this.drop(ws)
+      this.lost()
+    }, PONG_MS)
+  }
+  /** Lets go of a socket without waiting for its close, which a dead line reports only after minutes. */
+  private drop(ws: WebSocketLike): void {
+    this.ws = null
+    ws.onopen = ws.onmessage = ws.onclose = ws.onerror = null
+    try {
+      ws.close()
+    } catch {
+      /* already gone */
+    }
+  }
+
   /** Closes for good: no reconnect, the room forgotten. */
   close(): void {
     if (this.closed) return
@@ -123,16 +182,8 @@ export class Connection {
     this.forget()
     if (this.timer !== null) this.o.clearTimeout(this.timer)
     this.timer = null
-    const ws = this.ws
-    this.ws = null
-    if (ws) {
-      ws.onopen = ws.onmessage = ws.onclose = ws.onerror = null
-      try {
-        ws.close()
-      } catch {
-        /* already gone */
-      }
-    }
+    this.o.clearTimeout(this.beat)
+    if (this.ws) this.drop(this.ws)
     this.msgCbs.clear()
     this.statusCbs.clear()
   }
@@ -178,7 +229,12 @@ export class Connection {
       if (this.ws !== ws) return
       this.attempts = 0
       if (this.key) this.resume()
+      if (this.leaving) {
+        this.send({ t: 'leave' })
+        return this.close()
+      }
       this.status_('open')
+      this.ping()
     }
     ws.onmessage = (e) => {
       if (this.ws !== ws) return
@@ -190,9 +246,14 @@ export class Connection {
       if (this.resuming && m.t === 'error' && (m.reason === 'noRoom' || m.reason === 'badToken')) this.forget()
       for (const cb of [...this.msgCbs]) cb(m)
     }
-    ws.onclose = () => {
+    ws.onclose = (e) => {
       if (this.ws !== ws) return
       this.ws = null
+      if (e?.code === REPLACED) {
+        // two tabs with one seat would throw each other out for ever
+        this.status_('replaced')
+        return this.close()
+      }
       this.lost()
     }
     ws.onerror = () => {

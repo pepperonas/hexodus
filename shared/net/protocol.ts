@@ -24,11 +24,13 @@ export type ClientMsg =
   | { t: 'claim' }
   | { t: 'rematch' }
   | { t: 'leave' }
+  /** Answered with `pong`: a phone's socket can be dead and still call itself open. */
+  | { t: 'ping' }
 
 export type ServerMsg =
   | { t: 'room'; code: string; token: string; layout: Layout }
   /** The whole game: at the start, after a resume, at a rematch. `claimIn`: ms until the win may be claimed, null while both are here. */
-  | { t: 'state'; layout: Layout; moves: number[]; you: Color; names: { 1: string; 2: string }; end: End | null; claimIn: number | null }
+  | { t: 'state'; layout: Layout; moves: number[]; you: Color; names: { 1: string; 2: string }; end: End | null; claimIn: number | null; rematch: { me: boolean; them: boolean } }
   | { t: 'move'; n: number; m: number; end: End | null }
   | { t: 'end'; end: End }
   | { t: 'away'; claimIn: number }
@@ -36,6 +38,7 @@ export type ServerMsg =
   /** The other player wants another game. */
   | { t: 'rematch' }
   | { t: 'left' }
+  | { t: 'pong' }
   | { t: 'error'; reason: NetError }
 
 export function makeCode(random: () => number): string {
@@ -78,6 +81,7 @@ export function parseClient(raw: string): ClientMsg | 'version' | null {
     case 'claim':
     case 'rematch':
     case 'leave':
+    case 'ping':
       return { t: o.t }
     default:
       return null

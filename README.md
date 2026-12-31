@@ -1,0 +1,60 @@
+# Hexodus
+
+Kugel-Duell auf einem sechseckigen Obsidianbrett über einem Lava-Abgrund. Wer zuerst sechs gegnerische Kugeln vom Brett schiebt, gewinnt.
+**Live: https://hexodus.celox.io** · Three.js, TypeScript, Node.
+
+![Hexodus](docs/hexodus.jpg)
+
+## Was es kann
+
+- **Gegen die KI** in fünf Stufen: Funke, Glut, Flamme, Inferno, Hexodus. Sie läuft im Browser, auch offline.
+- **Online gegen einen Freund:** Link oder sechsstelligen Code schicken, kein Konto. Der Server prüft jeden Zug. Nach einem Abbruch oder Neuladen geht die Partie weiter; ist der Gegner drei Minuten weg, kann man den Sieg beanspruchen. Revanche mit Farbtausch.
+- **Zwei Aufstellungen:** Blüten (Turnierstandard) und klassisch.
+- **Anleitung zum Mitspielen** in vier Schritten, Deutsch und Englisch, installierbar (PWA), Maus, Finger und Tastatur.
+
+## Bedienung
+
+| | |
+|---|---|
+| Kugeln wählen | antippen, oder über zwei bis drei Kugeln einer Reihe wischen |
+| Ziehen | leuchtendes Feld oder gegnerische Kugel antippen, oder die gewählten Kugeln in die Richtung ziehen |
+| Kamera | neben den Kugeln ziehen, Mausrad oder zwei Finger |
+| Tastatur | Pfeile + Enter wählen, `Q E D C Z A` (Lage auf der US-Tastatur) ziehen in die sechs Richtungen, `U` nimmt zurück (nur gegen die KI) |
+
+## Der Autopilot (geheim)
+
+**Das eigene Namensschild 1,5 Sekunden gedrückt halten.** Ab dann spielt die stärkste KI für dich, bis du noch einmal lange drückst oder die Partie endet.
+
+- Rückmeldung nur bei dir: kurze Vibration (Android), und der grüne Punkt neben deinem Namen wird einen Hauch heller.
+- Er lässt sich je Zug etwa 2 bis 7 Sekunden Zeit und rechnet auch, während der Gegner überlegt.
+- Server und Gegner bekommen nur gewöhnliche Züge. Ein Test liest den Datenverkehr mit und prüft das.
+- Er steht nirgends im Spiel. Jeder, der die Geste kennt, kann ihn nutzen, auch der Gegner.
+- Das Spiel ist nicht gelöst: Er ist sehr stark, aber keine Garantie, vor allem nicht, wenn man ihn erst im Rückstand einschaltet.
+
+## Spielstärke
+
+Selbstspiel mit wechselnden Farben (`npm run arena -- <a> <b> [Partien] [Prozesse] [Zeitfaktor]`):
+
+| Paarung | Ergebnis | Bedenkzeit |
+|---|---|---|
+| 2 gegen 1 | 16 : 0 | wie im Spiel |
+| 3 gegen 2 | 12 : 0 | wie im Spiel |
+| 4 gegen 3 | 12 : 0 | wie im Spiel |
+| 5 gegen 4 | 10 : 0 | 30 % |
+| Autopilot gegen 5 | 7 : 3 | 15 % |
+
+Kein Remis nach Originalregel; hier endet eine Partie remis bei dreifacher Stellungswiederholung oder nach 100 Zügen je Seite ohne gefallene Kugel.
+
+## Entwickeln
+
+```bash
+npm install
+npm run dev                          # Seite auf http://localhost:5173
+npm run build && npm run server      # Seite und Server auf http://127.0.0.1:4289
+npm test && npm run typecheck
+npm run build && npm run build:server && npm run e2e   # elf Abläufe im echten Browser
+npm run icons                        # Icons neu zeichnen
+deploy/deploy.sh                     # ausrollen (nur sauberer main == origin/main)
+```
+
+`npm run build` rendert auch das Vorschaubild `dist/og.jpg` aus der echten Szene (braucht das Chromium von Playwright).

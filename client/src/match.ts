@@ -30,6 +30,11 @@ export class Match {
   /** Moves are shown one after another, however fast they arrive. */
   private queue: Promise<void> = Promise.resolve()
   private showing = 0
+  /** Counts rebuilt boards: a queued animation of an older one is dropped. */
+  private era = 0
+  /** The position the autopilot is already thinking about. */
+  private planned: Game | null = null
+  private planTimer: ReturnType<typeof setTimeout> | undefined
   private alive = true
   private readonly bot = new Ai()
   private readonly pilot = new Ai()
@@ -57,8 +62,9 @@ export class Match {
   }
   dispose(): void {
     this.alive = false
-    this.bot.cancel()
-    this.pilot.cancel()
+    clearTimeout(this.planTimer)
+    this.bot.dispose()
+    this.pilot.dispose()
     this.stage.setMarks([])
     this.stage.setGhosts([])
     this.stage.setSelected([])
@@ -83,20 +89,26 @@ export class Match {
     if (g.turn !== this.me) {
       if (this.mode.kind === 'ai') {
         const { level } = this.mode
-        void this.bot.move(g, level, 750 + Math.random() * 500).then((m) => this.game === g && !this.end && this.play(m))
+        void this.bot.move(g, level, 750 + Math.random() * 500).then((m) => this.alive && this.game === g && !this.end && this.play(m))
       }
       if (this.auto) this.pilot.ponder(g)
-    } else if (this.auto) {
+    } else if (this.auto && this.planned !== g) {
+      this.planned = g
       const t = performance.now()
       void this.pilot.move(g, 'master', 0).then((m) => {
         const wait = humanDelay(Math.random, effectOf(g.board, m).captured) - (performance.now() - t)
-        setTimeout(() => this.auto && this.game === g && !this.end && this.play(m), Math.max(0, wait))
+        this.planTimer = setTimeout(() => {
+          this.planned = null
+          if (this.alive && this.auto && this.game === g && !this.end) this.play(m)
+        }, Math.max(0, wait))
       })
     }
   }
 
   setAuto(on: boolean): void {
     this.auto = on
+    clearTimeout(this.planTimer)
+    this.planned = null
     this.pilot.cancel()
     this.clear()
     if (on && !this.showing) this.turnForPilot()
@@ -131,10 +143,12 @@ export class Match {
     this.clear()
     this.last = [...e.own, ...e.pushed].map((s) => s.to).filter((c) => c < CELLS)
     this.showing++
+    const era = this.era
     this.ev.update()
     this.queue = this.queue
-      .then(() => (this.alive ? this.stage.move(e) : undefined))
+      .then(() => (this.alive && era === this.era ? this.stage.move(e) : undefined))
       .then(() => {
+        if (era !== this.era) return
         this.showing--
         if (!this.alive) return
         if (next.result && this.mode.kind !== 'guide') this.finish(next.result)
@@ -168,13 +182,11 @@ export class Match {
       if (!g) return
       this.game = g
       this.last = []
-      this.clear()
-      this.stage.setBoard(g.board)
-      this.showing = 0
-      this.queue = Promise.resolve()
-      this.turn()
+      this.rebuild()
     }
     if (end) this.finish(end)
+    // also with nothing new: a move that could not be sent has to be made again
+    else this.turn()
   }
 
   /** Takes back to this player's previous turn (computer games only). */
@@ -188,11 +200,16 @@ export class Match {
     const back = this.game.turn === this.me ? 2 : 1
     this.game = replay(this.game.layout, this.game.moves.slice(0, -back))!
     this.last = []
+    this.rebuild()
+    this.turn()
+  }
+  private rebuild(): void {
+    this.era++
     this.showing = 0
     this.queue = Promise.resolve()
+    this.drag = null
     this.clear()
     this.stage.setBoard(this.game.board)
-    this.turn()
   }
 
   // ---- input ------------------------------------------------------------------------------------------------------

@@ -13,7 +13,7 @@ export interface Quality {
 export const QUALITY: Record<QualityName, Quality> = {
   low: { name: 'low', ratio: 1, shadow: 1024, bloom: false, msaa: 0, dof: false, embers: 0.35 },
   medium: { name: 'medium', ratio: 1.4, shadow: 1024, bloom: true, msaa: 2, dof: false, embers: 0.6 },
-  high: { name: 'high', ratio: 2, shadow: 2048, bloom: true, msaa: 4, dof: false, embers: 1 },
+  high: { name: 'high', ratio: 1.75, shadow: 2048, bloom: true, msaa: 2, dof: false, embers: 1 },
   ultra: { name: 'ultra', ratio: 3, shadow: 4096, bloom: true, msaa: 4, dof: true, embers: 1 },
 }
 const ORDER: QualityName[] = ['low', 'medium', 'high', 'ultra']

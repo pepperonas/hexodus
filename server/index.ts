@@ -2,6 +2,7 @@ import { randomBytes, randomInt } from 'node:crypto'
 import { createReadStream, readFileSync, statSync } from 'node:fs'
 import { createServer } from 'node:http'
 import { extname, join, normalize, resolve, sep } from 'node:path'
+import { pipeline } from 'node:stream'
 import { WebSocketServer, type WebSocket } from 'ws'
 import { isCode, MAX_MESSAGE, parseClient } from '../shared/net/index.ts'
 import { addressKey, clientAddress } from './address.ts'
@@ -83,7 +84,8 @@ export function start(o: StartOptions): Promise<Running> {
     if (Number.isFinite(since) && modified <= since) return void res.writeHead(304, cache).end()
     res.writeHead(200, { ...head, ...cache, 'content-length': String(st.size) })
     if (req.method === 'HEAD') return void res.end()
-    createReadStream(file).on('error', () => res.destroy()).pipe(res)
+    // closes the file also when the browser goes away in the middle
+    pipeline(createReadStream(file), res, () => {})
   })
 
   let listenFailed: ((e: unknown) => void) | null = null
@@ -114,6 +116,7 @@ export function start(o: StartOptions): Promise<Running> {
     let windowStart = Date.now()
     let count = 0
     ws.on('message', (data, binary) => {
+      if (ws.readyState !== ws.OPEN) return
       const now = Date.now()
       if (now - windowStart > 1000) {
         windowStart = now

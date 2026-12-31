@@ -7,6 +7,8 @@ export class Ai {
   private worker: Worker | null = null
   private id = 0
   private done: ((m: number) => void) | null = null
+  /** The worker could not be loaded or broke. */
+  static failed: () => void = () => {}
 
   private post(m: AiRequest): void {
     if (!this.worker) {
@@ -16,6 +18,10 @@ export class Ai {
         const d = this.done
         this.done = null
         d?.(e.data.move)
+      }
+      this.worker.onerror = () => {
+        this.dispose()
+        Ai.failed()
       }
     }
     this.worker.postMessage(m)
@@ -31,6 +37,12 @@ export class Ai {
   }
   ponder(g: Game): void {
     this.post({ t: 'ponder', layout: g.layout, moves: [...g.moves] })
+  }
+  dispose(): void {
+    this.id++
+    this.done = null
+    this.worker?.terminate()
+    this.worker = null
   }
   cancel(): void {
     this.id++

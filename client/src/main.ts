@@ -1,6 +1,7 @@
 import { BLACK, WHITE, type Color } from '../../shared/game/index.ts'
 import { LEVELS, type Level } from '../../shared/ai/levels.ts'
 import { CODE_LENGTH, isCode, type End, type ServerMsg } from '../../shared/net/index.ts'
+import { Ai } from './ai.ts'
 import { Sound } from './audio.ts'
 import { onLongPress } from './cheat.ts'
 import { lessons } from './guide.ts'
@@ -225,8 +226,7 @@ function leaveMatch(): void {
   foeAway = false
   say(null)
   if (conn) {
-    conn.send({ t: 'leave' })
-    conn.close()
+    conn.leave()
     conn = null
   }
   hud.hidden = true
@@ -276,8 +276,8 @@ function ended(e: End): void {
         : iWant
           ? h('p', {}, t('rematchSent'))
           : btn('rematch', () => {
+              if (!conn?.send({ t: 'rematch' })) return say(t('lost'))
               iWant = true
-              conn?.send({ t: 'rematch' })
               current?.()
             }, true)
       : btn('again', startAi, true)
@@ -337,7 +337,7 @@ let conn: Connection | null = null
 let waitingCode: string | null = null
 
 function connect(): Connection {
-  conn?.close()
+  conn?.leave()
   const c = (conn = new Connection({
     url: `${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}/ws`,
     socket: (u) => new WebSocket(u) as unknown as import('./net/connection.ts').WebSocketLike,
@@ -348,6 +348,12 @@ function connect(): Connection {
   c.on((m) => conn === c && server(m))
   c.onStatus((s) => {
     if (conn !== c) return
+    if (s === 'replaced') {
+      conn = null
+      waitingCode = null
+      home()
+      return say(t('elsewhere'), 0)
+    }
     if (s === 'lost' && (match || waitingCode)) say(t('lost'), 0)
     if (s === 'open' && toast.textContent === t('lost')) say(null)
   })
@@ -456,16 +462,18 @@ function server(m: ServerMsg): void {
       theyLeft = false
       const color = m.you
       names = { me: m.names[color] || t('you'), foe: m.names[color === BLACK ? WHITE : BLACK] || t('opponent') }
-      const running = match?.mode.kind === 'online' && match.me === color && m.moves.length >= match.game.moves.length && !(match.end && !m.end)
+      const running = match?.mode.kind === 'online' && match.me === color && !(match.end && !m.end)
       if (running) match!.sync(m.layout, m.moves, m.end)
       else {
-        theyWant = iWant = false
         const c = conn!
         const n = enter({ kind: 'online' }, color, m.layout, { send: (k, v) => c.send({ t: 'move', n: k, m: v }) })
         if (m.moves.length || m.end) n.sync(m.layout, m.moves, m.end)
         else n.begin()
       }
+      iWant = m.rematch.me
+      theyWant = m.rematch.them
       away(m.claimIn)
+      if (match?.end) current?.()
       break
     }
     case 'move':
@@ -486,13 +494,19 @@ function server(m: ServerMsg): void {
       break
     case 'left':
       theyLeft = true
+      conn?.forget()
       foeAway = true
       plate()
       if (match?.end) current?.()
       break
     case 'error':
       if (m.reason === 'illegal' || m.reason === 'notYourTurn') conn?.resume()
-      else if (ERR[m.reason]) {
+      else if (m.reason === 'noRoom' && match?.end) {
+        // the room closed after the game: the result stays on the screen
+        theyLeft = true
+        conn?.forget()
+        current?.()
+      } else if (ERR[m.reason]) {
         const k = ERR[m.reason]!
         leaveMatch()
         failed(k)
@@ -505,11 +519,15 @@ function server(m: ServerMsg): void {
 const fingers = new Map<number, { x: number; y: number }>()
 let owner: 'game' | 'camera' | null = null
 let pinch = 0
+/** A second finger or another mouse button: this press is no tap. */
+let noTap = false
 canvas.addEventListener('pointerdown', (e) => {
   sound.unlock()
   if (!match) return
   canvas.setPointerCapture(e.pointerId)
   fingers.set(e.pointerId, { x: e.clientX, y: e.clientY })
+  if (fingers.size === 1) noTap = e.button !== 0
+  if (fingers.size > 1) noTap = true
   if (fingers.size === 2) {
     if (owner === 'game') match.cancelDrag()
     owner = 'camera'
@@ -545,7 +563,7 @@ canvas.addEventListener('pointermove', (e) => {
 const lift = (e: PointerEvent) => {
   if (!fingers.delete(e.pointerId) || !match) return
   if (owner === 'game') e.type === 'pointerup' ? match.up(stage.pick(e.clientX, e.clientY)) : match.cancelDrag()
-  else if (owner === 'camera' && fingers.size === 0 && travelled <= 6 && e.type === 'pointerup') match.up(stage.pick(e.clientX, e.clientY))
+  else if (owner === 'camera' && fingers.size === 0 && !noTap && travelled <= 6 && e.type === 'pointerup') match.up(stage.pick(e.clientX, e.clientY))
   if (fingers.size === 0) owner = null
 }
 canvas.addEventListener('pointerup', lift)
@@ -599,20 +617,25 @@ if ('serviceWorker' in navigator && import.meta.env.PROD) {
   }).catch(() => {})
 }
 
+Ai.failed = () => say(t('update'), 0, { k: 'reload', fn: () => location.reload() })
+addEventListener('online', () => conn?.check())
+document.addEventListener('visibilitychange', () => document.visibilityState === 'visible' && conn?.check())
+
 labels()
 stage.showcase()
 const params = new URLSearchParams(location.search)
 const room = params.get('room')?.toUpperCase()
-let held = false
+let held: string | null = null
 try {
-  held = sessionStorage.getItem(ROOM_KEY) !== null
+  held = (JSON.parse(sessionStorage.getItem(ROOM_KEY) ?? 'null') as { code?: string } | null)?.code ?? null
 } catch {
   /* storage blocked */
 }
 home()
-if (held) {
+if (held && !(isCode(room) && room !== held)) {
   // reloaded in the middle of a game: back to the same seat
   connect()
+  show(() => sheet(h('h1', {}, t('playOnline')), h('p', {}, t('rejoining')), h('div', { class: 'pulse', 'aria-hidden': 'true' }, h('i'), h('i'), h('i')), h('div', { class: 'stack' }, btn('cancel', home))))
 } else if (isCode(room)) show(invited(room))
 stage.onFrame = () => {
   if (stage.frames < 4) return
@@ -620,4 +643,4 @@ stage.onFrame = () => {
   stage.onFrame = null
 }
 // for the browser tests and the picture tools
-Object.assign(window, { __hexodus: { stage, match: () => match, sound, net: (t: 'resign') => conn?.send({ t }) } })
+Object.assign(window, { __hexodus: { stage, match: () => match, conn: () => conn, sound, net: (t: 'resign') => conn?.send({ t }) } })

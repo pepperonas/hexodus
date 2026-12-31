@@ -1,6 +1,6 @@
 import { applyMove, BLACK, newGame, WHITE, type Color, type Game, type Layout } from '../shared/game/index.ts'
 import { makeCode, type ClientMsg, type End, type NetError, type ServerMsg } from '../shared/net/index.ts'
-import { roomKey } from './address.ts'
+import { addressKey, roomKey } from './address.ts'
 import { BUILD } from './version.ts'
 
 /** Away this long: the other player may claim the win. */
@@ -72,9 +72,13 @@ export class Rooms {
 
   message(conn: Conn, m: ClientMsg): void {
     const err = (reason: NetError) => conn.send({ t: 'error', reason })
+    if (m.t === 'ping') return conn.send({ t: 'pong' })
     if (m.t === 'create' || m.t === 'join' || m.t === 'resume') {
       if (m.v !== BUILD) return err('version')
       if (m.t === 'create') return this.create(conn, m.name, m.layout)
+      // locked out before the lookup: a right guess must not get through either
+      const f = this.failed.get(addressKey(conn.ip))
+      if (f && f.n > MAX_FAILED && this.o.now() - f.since < FAILED_WINDOW) return conn.close(1008)
       const room = this.rooms.get(m.code)
       if (!room) return this.fail(conn, 'noRoom')
       if (m.t === 'join') {
@@ -175,7 +179,7 @@ export class Rooms {
     if (!s?.conn || !room.game) return
     const name = (c: Color) => room.seats[c === BLACK ? room.black : room.black === 0 ? 1 : 0]?.name ?? ''
     const claimIn = them && them.awaySince !== null ? Math.max(0, this.claimMs - (this.o.now() - them.awaySince)) : null
-    s.conn.send({ t: 'state', layout: room.layout, moves: [...room.game.moves], you: colorOf(room, i), names: { 1: name(BLACK), 2: name(WHITE) }, end: room.end, claimIn })
+    s.conn.send({ t: 'state', layout: room.layout, moves: [...room.game.moves], you: colorOf(room, i), names: { 1: name(BLACK), 2: name(WHITE) }, end: room.end, claimIn, rematch: { me: s.wantsRematch, them: !!them?.wantsRematch } })
   }
 
   private resume(conn: Conn, room: Room, i: Index): void {
@@ -224,9 +228,10 @@ export class Rooms {
 
   private fail(conn: Conn, reason: NetError): void {
     const now = this.o.now()
-    const f = this.failed.get(conn.ip)
+    const key = addressKey(conn.ip)
+    const f = this.failed.get(key)
     const n = f && now - f.since < FAILED_WINDOW ? f.n + 1 : 1
-    this.failed.set(conn.ip, { n, since: n === 1 ? now : f!.since })
+    this.failed.set(key, { n, since: n === 1 ? now : f!.since })
     conn.send({ t: 'error', reason })
     if (n > MAX_FAILED) conn.close(1008)
   }

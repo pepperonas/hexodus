@@ -190,7 +190,7 @@ const tests = {
     // what the friend's page received: nothing but ordinary moves
     const seen = b.wire.filter(([d]) => d === '<').map(([, s]) => JSON.parse(s))
     for (const m of seen.filter((m) => m.t === 'move')) assert.deepEqual(Object.keys(m).sort(), ['end', 'm', 'n', 't'])
-    assert.ok(seen.every((m) => ['room', 'state', 'move'].includes(m.t)), JSON.stringify(seen.map((m) => m.t)))
+    assert.ok(seen.every((m) => ['room', 'state', 'move', 'pong'].includes(m.t)), JSON.stringify(seen.map((m) => m.t)))
     const sent = a.wire.filter(([d]) => d === '>').map(([, s]) => JSON.parse(s))
     assert.ok(sent.filter((m) => m.t === 'move').every((m) => Object.keys(m).sort().join() === 'm,n,t'))
     // hold again: the player is in charge
@@ -203,6 +203,50 @@ const tests = {
     await act(a)
   },
 }
+
+Object.assign(tests, {
+  // undo while the marbles still drop in: the queued move must not play on the board put back
+  async undoEarly() {
+    const p = await open()
+    await p.click('text=Gegen die KI')
+    await p.click('text=Spiel starten')
+    await act(p)
+    await p.evaluate(() => window.__hexodus.match().undo())
+    await p.waitForTimeout(2500)
+    const s = await state(p)
+    assert.equal(s.n, 0)
+    assert.equal(s.ready, true)
+    await act(p)
+    await ready(p)
+  },
+  // the line drops while the autopilot is about to move: it must go on after the reconnect
+  async cheatOffline() {
+    const { black, white } = await pair()
+    await hold(black, 1700)
+    await black.evaluate(() => {
+      const c = window.__hexodus.conn()
+      const s = c.send
+      c.send = () => false
+      setTimeout(() => ((c.send = s), c.resume()), 9000)
+    })
+    await black.waitForTimeout(8500)
+    assert.equal((await state(white)).n, 0)
+    await until(white, () => window.__hexodus.match().game.moves.length === 1, 15_000)
+    assert.equal((await state(black)).auto, true)
+  },
+  async twoTabs() {
+    const { a, b } = await pair()
+    const key = await a.evaluate(() => sessionStorage.getItem('hexodus-room'))
+    const c = await a.context().newPage()
+    await c.addInitScript((k) => sessionStorage.setItem('hexodus-room', k), key)
+    await c.goto(URL_)
+    await until(c, () => window.__hexodus?.match())
+    await a.locator('text=in einem anderen Tab').waitFor()
+    await c.waitForTimeout(1500)
+    assert.ok(await c.evaluate(() => window.__hexodus.conn().status === 'open'))
+    assert.equal(await b.evaluate(() => window.__hexodus.match().end), null)
+  },
+})
 
 let bad = 0
 const names = Object.keys(tests).filter((n) => !only || only.split(',').includes(n))
