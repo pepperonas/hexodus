@@ -66,7 +66,13 @@ const hold = async (p, ms) => {
 /** Quick taps on the own name plate. */
 const taps = async (p, n = 5) => {
   const b = await p.locator('#me').boundingBox()
-  for (let i = 0; i < n; i++) await p.mouse.click(b.x + b.width / 2, b.y + b.height / 2)
+  // every touch carries its own time, 120 ms apart: a busy computer must not turn quick taps into slow ones
+  const cdp = await p.context().newCDPSession(p)
+  const t0 = Date.now() / 1000 - n * 0.12
+  for (let i = 0; i < n; i++) for (const [type, dt] of [['mousePressed', 0], ['mouseReleased', 0.05]]) {
+    await cdp.send('Input.dispatchMouseEvent', { type, x: b.x + b.width / 2, y: b.y + b.height / 2, button: 'left', buttons: 1, clickCount: 1, timestamp: t0 + i * 0.12 + dt })
+  }
+  await cdp.detach()
 }
 const films = async (from, to) => {
   const p = await open()
@@ -288,6 +294,26 @@ Object.assign(tests, {
     const p = await films(5, 8)
     await p.keyboard.press('Escape')
     await p.locator('text=Gegen die KI').waitFor()
+  },
+  // the loading screen goes away by itself, and says so when the game cannot start
+  async start() {
+    const p = await open()
+    await p.locator('#boot').waitFor({ state: 'detached' })
+    const bare = async (prepare) => {
+      const ctx = await browser.newContext({ locale: 'de-DE', serviceWorkers: 'block' })
+      const q = await ctx.newPage()
+      await prepare(q)
+      await q.goto(URL_)
+      return q
+    }
+    const [noGl, noPhotos, noCode] = await Promise.all([
+      bare((q) => q.addInitScript(() => (HTMLCanvasElement.prototype.getContext = () => null))),
+      bare((q) => q.route('**/*.webp', (r) => r.abort())),
+      bare((q) => q.route('**/assets/main-*.js', (r) => r.abort())),
+    ])
+    await noGl.locator('.boot-word', { hasText: 'WebGL' }).waitFor()
+    await noPhotos.click('text=Gegen die KI', { timeout: 30_000 })
+    await noCode.locator('.boot-word', { hasText: 'fehlgeschlagen' }).waitFor()
   },
   // an unfinished game waits in the menu, also after closing the page
   async resume() {

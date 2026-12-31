@@ -22,7 +22,7 @@ try {
   await page.evaluate(async () => {
     const { stage, attract } = window.__hexodus
     attract.stop()
-    document.querySelectorAll('#panel, #hud, #fade, #toast').forEach((e) => (e.style.display = 'none'))
+    document.querySelectorAll('#panel, #hud, #boot, #toast').forEach((e) => (e.style.display = 'none'))
     stage.setQuality('high')
     stage.frozen = true
     // rows A–I from the near side; the pearl at E1 stands on the rim, three onyx marbles behind it

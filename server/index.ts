@@ -1,5 +1,5 @@
 import { randomBytes, randomInt } from 'node:crypto'
-import { createReadStream, readFileSync, statSync } from 'node:fs'
+import { createReadStream, existsSync, readFileSync, statSync } from 'node:fs'
 import { createServer } from 'node:http'
 import { extname, join, normalize, resolve, sep } from 'node:path'
 import { pipeline } from 'node:stream'
@@ -82,11 +82,21 @@ export function start(o: StartOptions): Promise<Running> {
     const modified = Math.floor(st.mtimeMs / 1000) * 1000
     const since = Date.parse(String(req.headers['if-modified-since'] ?? ''))
     const cache = { 'cache-control': HASHED.test(rel) ? 'public, max-age=31536000, immutable' : 'no-cache', 'last-modified': new Date(modified).toUTCString() }
+    // the build packs scripts and styles more tightly than nginx would on the fly
+    let send = file
+    if (/\.(js|css)$/.test(rel) && rel.startsWith('assets/')) {
+      Object.assign(cache, { vary: 'Accept-Encoding' })
+      if (/\bbr\b/.test(String(req.headers['accept-encoding'] ?? '')) && existsSync(`${file}.br`)) {
+        send = `${file}.br`
+        st = statSync(send)
+        Object.assign(head, { 'content-encoding': 'br' })
+      }
+    }
     if (Number.isFinite(since) && modified <= since) return void res.writeHead(304, cache).end()
     res.writeHead(200, { ...head, ...cache, 'content-length': String(st.size) })
     if (req.method === 'HEAD') return void res.end()
     // closes the file also when the browser goes away in the middle
-    pipeline(createReadStream(file), res, () => {})
+    pipeline(createReadStream(send), res, () => {})
   })
 
   let listenFailed: ((e: unknown) => void) | null = null

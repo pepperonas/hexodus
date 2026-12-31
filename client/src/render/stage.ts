@@ -10,6 +10,7 @@ import { makeAbyss, type Abyss } from './abyss.ts'
 import { makeBoard, type Board } from './board.ts'
 import { Rig } from './camera.ts'
 import { APOTHEM, BOWL_DEPTH, cellAtPoint, edgeAt, LAVA_Y, MARBLE_R, REST_Y, VX, VZ, X, Z } from './coords.ts'
+import type { GroundData } from './ground.ts'
 import { shared } from './glsl.ts'
 import { ghostMaterial, marbleGeometry, marbleMaterial, type MarbleMat } from './marbles.ts'
 import { AutoQuality, firstGuess, QUALITY, type Quality, type QualitySetting } from './quality.ts'
@@ -66,14 +67,14 @@ export class Stage {
   readonly scene = new THREE.Scene()
   readonly camera = new THREE.PerspectiveCamera(32, 1, 0.5, 260)
   readonly rig = new Rig(this.camera)
-  private readonly board: Board
-  private readonly abyss: Abyss
+  private board!: Board
+  private abyss!: Abyss
   private marbles: Marble[] = []
   private readonly fxTarget = Array.from({ length: CELLS }, () => new THREE.Vector4())
   private readonly ghosts: THREE.Mesh<THREE.SphereGeometry, THREE.ShaderMaterial>[] = []
   private readonly jobs = new Set<Job>()
-  private readonly key: THREE.SpotLight
-  private readonly flash: THREE.PointLight
+  private readonly key = new THREE.SpotLight(0xffe6cc, 820, 60, 0.36, 0.7, 2)
+  private readonly flash = new THREE.PointLight(0xff6a1e, 0, 60, 1.6)
   private composer: EffectComposer | null = null
   private bokeh: BokehPass | null = null
   private bloom: UnrealBloomPass | null = null
@@ -95,7 +96,31 @@ export class Stage {
   /** Set by the picture tools: the clock stands still between their steps. */
   frozen = false
 
-  constructor(canvas: HTMLCanvasElement) {
+  /** Builds everything piece by piece; `tell` hears how far it is (0–1), `pause` lets the page breathe in between. */
+  static async create(canvas: HTMLCanvasElement, quality: QualitySetting, from: { ground: Promise<GroundData>; photos: { crust: Promise<Blob>; basalt: Promise<Blob> } }, pause: () => Promise<void>, tell: (p: number, what?: 'rock' | 'fire' | 'load' | 'polish') => void): Promise<Stage> {
+    const s = new Stage(canvas)
+    tell(0.06, 'rock')
+    await pause()
+    s.board = makeBoard()
+    s.scene.add(s.board.group)
+    await pause()
+    s.abyss = await makeAbyss(from.photos, pause)
+    s.scene.add(s.abyss.group)
+    s.abyss.onBlurp = (k, x) => s.sound?.blurp(k, x)
+    tell(0.16)
+    await pause()
+    s.light()
+    await pause()
+    s.setQuality(quality)
+    addEventListener('resize', () => s.resize())
+    tell(0.26, 'fire')
+    await pause()
+    await s.warmUp(from.ground, pause, tell)
+    s.renderer.setAnimationLoop((t) => s.loop(t))
+    return s
+  }
+
+  private constructor(canvas: HTMLCanvasElement) {
     const r = (this.renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' }))
     r.toneMapping = THREE.ACESFilmicToneMapping
     r.toneMappingExposure = 1.08
@@ -103,15 +128,12 @@ export class Stage {
     r.shadowMap.type = THREE.PCFShadowMap
     this.scene.fog = new THREE.FogExp2(0x090403, 0.0215)
 
-    this.board = makeBoard()
-    this.scene.add(this.board.group)
-    this.abyss = makeAbyss()
-    this.scene.add(this.abyss.group)
-    // a slow line must not keep the menu waiting: the photographs may follow
-    this.abyss.onBlurp = (k, x) => this.sound?.blurp(k, x)
-    void Promise.race([this.abyss.ready, new Promise((ok) => setTimeout(ok, 5000))]).then(() => (this.loaded = true))
+    // asking for a shader's errors waits for its compilation: only while developing
+    r.debug.checkShaderErrors = import.meta.env.DEV
+  }
 
-    const key = (this.key = new THREE.SpotLight(0xffe6cc, 820, 60, 0.36, 0.7, 2))
+  private light(): void {
+    const { key } = this
     // far enough out that its mirror image never lies on the plate, whichever side one plays from
     key.position.set(-14, 13, -8)
     key.castShadow = true
@@ -123,7 +145,6 @@ export class Stage {
     const rim = new THREE.DirectionalLight(0x7f9dff, 0.75)
     rim.position.set(9, 4, -9)
     const low = new THREE.HemisphereLight(0x10131f, 0x4a1505, 0.55)
-    this.flash = new THREE.PointLight(0xff6a1e, 0, 60, 1.6)
     this.scene.add(key, key.target, rim, low, this.flash)
     this.scene.environment = this.makeEnvironment()
 
@@ -133,10 +154,62 @@ export class Stage {
       this.scene.add(g)
       this.ghosts.push(g)
     }
-    this.setQuality('auto')
-    addEventListener('resize', () => this.resize())
-    this.resize()
-    r.setAnimationLoop((t) => this.loop(t))
+    // one marble of each kind always stays: when the last one of a colour goes, its shader would go with it
+    for (const c of [1, 2] as Color[]) {
+      const m = new THREE.Mesh(marbleGeometry(), marbleMaterial(c))
+      m.visible = false
+      m.castShadow = m.receiveShadow = true
+      this.scene.add(m)
+    }
+  }
+
+  /** Compiles and uploads everything before the first picture, so that neither it nor the first move stutters. */
+  private async warmUp(ground: Promise<GroundData>, pause: () => Promise<void>, tell: (p: number, what?: 'load' | 'polish') => void): Promise<void> {
+    const r = this.renderer
+    const { sim } = this.abyss
+    const prog = sim.program
+    const empty = new THREE.Scene()
+    this.rig.update(0.016, 0, innerWidth, innerHeight)
+    // a program depends on what it draws into
+    r.setRenderTarget(prog.target)
+    r.compile(prog.mesh, this.camera, empty)
+    r.setRenderTarget(this.composer?.readBuffer ?? null)
+    r.compile(this.scene, this.camera)
+    if (this.composer) {
+      const quads = new THREE.Group()
+      for (const p of this.composer.passes) {
+        // the last pass decides by the kind of screen what it compiles: left to the first picture
+        if (p instanceof OutputPass) continue
+        for (const m of Object.values(p).flat()) if (m instanceof THREE.ShaderMaterial) quads.add(new THREE.Mesh(prog.mesh.geometry, m))
+      }
+      r.compile(quads, this.camera, empty)
+    }
+    r.setRenderTarget(null)
+    await pause()
+    const programs = (r.info.programs ?? []) as unknown as { isReady(): boolean }[]
+    const waited = performance.now()
+    for (;;) {
+      const done = programs.filter((p) => p.isReady()).length
+      tell(0.28 + (0.5 * done) / programs.length)
+      if (done === programs.length || performance.now() - waited > 15_000) break
+      await new Promise((ok) => setTimeout(ok, 12))
+    }
+    this.abyss.fill(await ground)
+    tell(0.8, 'polish')
+    for (let done = false; !done; await pause()) {
+      done = sim.age(r, 6)
+      tell(0.8 + 0.1 * sim.share)
+    }
+    // the bar moves while the photographs arrive; on a very slow line they may follow later
+    const slow = setTimeout(() => tell(0.9, 'load'), 150)
+    await Promise.race([this.abyss.ready, new Promise((ok) => setTimeout(ok, 12_000))])
+    clearTimeout(slow)
+    this.loaded = true
+    for (const p of this.abyss.photos) {
+      if (p.value) r.initTexture(p.value)
+      await pause()
+    }
+    tell(0.96)
   }
 
   /** A dark studio of our own: a warm softbox overhead, a cool strip behind, fire from below. */

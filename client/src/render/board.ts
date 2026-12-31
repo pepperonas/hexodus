@@ -69,26 +69,57 @@ export function makeBoard(): Board {
   // … and a patch per cell whose rings follow the bowl exactly, so that its edge is a true circle
   const SEG = 60
   const radii = [BOWL_EDGE, 0.375, 0.35, 0.3, 0.24, 0.17, 0.09, 0]
-  for (let c = 0; c < CELLS; c++) {
-    const base = pos.length / 3
+  // one patch is worked out, normals included; the others are copies of it
+  const cell = new THREE.BufferGeometry()
+  {
+    const pos: number[] = []
+    const idx: number[] = []
     for (let i = -1; i < radii.length; i++) for (let k = 0; k < SEG; k++) {
       const th = (k / SEG) * Math.PI * 2
       const near = ((((th % (Math.PI / 3)) + Math.PI / 3) % (Math.PI / 3)) + Math.PI / 6) % (Math.PI / 3) - Math.PI / 6
       const d = i < 0 ? 0.5 / Math.cos(near) : radii[i]!
-      pos.push(X[c]! + Math.cos(th) * d, i < 0 ? 0 : bowlY(d), Z[c]! + Math.sin(th) * d)
-      flat.push(0)
+      pos.push(Math.cos(th) * d, i < 0 ? 0 : bowlY(d), Math.sin(th) * d)
     }
     for (let i = 0; i < radii.length; i++) for (let k = 0; k < SEG; k++) {
-      const a = base + i * SEG + k
-      const b = base + i * SEG + ((k + 1) % SEG)
+      const a = i * SEG + k
+      const b = i * SEG + ((k + 1) % SEG)
       idx.push(a, a + SEG, b, b, a + SEG, b + SEG)
     }
+    cell.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3))
+    cell.setIndex(idx)
+    cell.computeVertexNormals()
+  }
+  const cp = cell.attributes.position!.array
+  const cn = cell.attributes.normal!.array
+  const ci = cell.index!.array
+  const first = pos.length / 3
+  const per = cp.length / 3
+  const total = first + CELLS * per
+  const P = new Float32Array(total * 3)
+  const Nm = new Float32Array(total * 3)
+  const F = new Float32Array(total)
+  const I = new Uint32Array(idx.length + CELLS * ci.length)
+  P.set(pos)
+  F.set(flat)
+  I.set(idx)
+  for (let i = 0; i < first; i++) Nm[i * 3 + 1] = 1
+  for (let c = 0; c < CELLS; c++) {
+    const base = first + c * per
+    for (let i = 0; i < per; i++) {
+      const o = (base + i) * 3
+      P[o] = cp[i * 3]! + X[c]!
+      P[o + 1] = cp[i * 3 + 1]!
+      P[o + 2] = cp[i * 3 + 2]! + Z[c]!
+    }
+    Nm.set(cn, base * 3)
+    const io = idx.length + c * ci.length
+    for (let i = 0; i < ci.length; i++) I[io + i] = ci[i]! + base
   }
   const top = new THREE.BufferGeometry()
-  top.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3))
-  top.setAttribute('flatPart', new THREE.Float32BufferAttribute(flat, 1))
-  top.setIndex(idx)
-  top.computeVertexNormals()
+  top.setAttribute('position', new THREE.BufferAttribute(P, 3))
+  top.setAttribute('normal', new THREE.BufferAttribute(Nm, 3))
+  top.setAttribute('flatPart', new THREE.BufferAttribute(F, 1))
+  top.setIndex(new THREE.BufferAttribute(I, 1))
 
   const stone = new THREE.MeshPhysicalMaterial({ fog: false, color: 0x0c0b0f, roughness: 0.32, metalness: 0, clearcoat: 1, clearcoatRoughness: 0.07, reflectivity: 0.55, envMapIntensity: 1 })
   stone.onBeforeCompile = (s) => {

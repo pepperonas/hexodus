@@ -1,57 +1,40 @@
 import * as THREE from 'three'
+import { NOISE } from './ground.ts'
 
-let tex: THREE.DataTexture | null = null
-/** A tiling 256² noise texture made at start: four independent fractal value noises, one per channel. */
+/** The tiling noise everything draws from, one independent noise per channel; its numbers come later (ground.ts). */
 export function noiseTexture(): THREE.DataTexture {
-  if (tex) return tex
-  const N = 256
-  const data = new Uint8Array(N * N * 4)
-  let s = 1234567
-  const rnd = () => ((s = (Math.imul(s, 1103515245) + 12345) & 0x7fffffff) / 0x7fffffff)
-  for (let ch = 0; ch < 4; ch++) {
-    const acc = new Float32Array(N * N)
-    let amp = 1
-    for (let cells = 4; cells <= 128; cells *= 2) {
-      const g = Float32Array.from({ length: cells * cells }, rnd)
-      for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) {
-        const fx = (x / N) * cells
-        const fy = (y / N) * cells
-        const x0 = Math.floor(fx)
-        const y0 = Math.floor(fy)
-        const u = fx - x0
-        const v = fy - y0
-        const su = u * u * u * (u * (u * 6 - 15) + 10)
-        const sv = v * v * v * (v * (v * 6 - 15) + 10)
-        const at = (a: number, b: number) => g[(b % cells) * cells + (a % cells)]!
-        const top = at(x0, y0) + (at(x0 + 1, y0) - at(x0, y0)) * su
-        const bot = at(x0, y0 + 1) + (at(x0 + 1, y0 + 1) - at(x0, y0 + 1)) * su
-        acc[y * N + x]! += (top + (bot - top) * sv) * amp
-      }
-      amp *= 0.5
-    }
-    let lo = Infinity
-    let hi = -Infinity
-    for (const v of acc) {
-      lo = Math.min(lo, v)
-      hi = Math.max(hi, v)
-    }
-    for (let i = 0; i < N * N; i++) data[i * 4 + ch] = ((acc[i]! - lo) / (hi - lo)) * 255
-  }
-  tex = new THREE.DataTexture(data, N, N, THREE.RGBAFormat)
+  const tex = new THREE.DataTexture(null, NOISE, NOISE, THREE.RGBAFormat)
   tex.wrapS = tex.wrapT = THREE.RepeatWrapping
   tex.magFilter = THREE.LinearFilter
   tex.minFilter = THREE.LinearMipmapLinearFilter
   tex.generateMipmaps = true
-  tex.needsUpdate = true
   return tex
 }
 
 const flat = new THREE.DataTexture(new Uint8Array([128, 128, 128, 255]), 1, 1)
 flat.needsUpdate = true
 /** Photographed rock (CC0, Poly Haven): r, g the normal, b brightness (basalt) or cracks (crust). Flat grey until loaded. */
-export function photoTexture(url: string, target: { value: THREE.Texture | null }): Promise<void> {
+export function photoTexture(packed: Promise<Blob>, target: { value: THREE.Texture | null }): Promise<void> {
   target.value = flat
-  return new THREE.TextureLoader().loadAsync(url).then((t) => {
+  // unpacked beside the main thread where the browser can; an old one takes the long way
+  const load = packed.then((blob) => createImageBitmap(blob, { imageOrientation: 'flipY', premultiplyAlpha: 'none', colorSpaceConversion: 'none' }).then((b) => {
+    const t: THREE.Texture = new THREE.Texture(b)
+    t.flipY = false
+    t.needsUpdate = true
+    return t
+  }).catch(async () => {
+    const img = new Image()
+    img.src = await new Promise<string>((ok) => {
+      const f = new FileReader()
+      f.onload = () => ok(f.result as string)
+      f.readAsDataURL(blob)
+    })
+    await img.decode()
+    const t: THREE.Texture = new THREE.Texture(img)
+    t.needsUpdate = true
+    return t
+  }))
+  return load.then((t) => {
     t.wrapS = t.wrapT = THREE.RepeatWrapping
     t.anisotropy = 8
     target.value = t

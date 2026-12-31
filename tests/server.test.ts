@@ -1,6 +1,7 @@
-import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { brotliCompressSync } from 'node:zlib'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { WebSocket } from 'ws'
 import { BLACK, legalMoves, newGame, replay, WHITE } from '../shared/game/index.ts'
@@ -161,6 +162,9 @@ describe('http and socket', () => {
   const root = mkdtempSync(join(tmpdir(), 'hexodus-'))
   beforeAll(async () => {
     writeFileSync(join(root, 'index.html'), '<meta property="og:title" content="Hexodus"><p>page</p>')
+    mkdirSync(join(root, 'assets'))
+    writeFileSync(join(root, 'assets/app-abcd1234.js'), 'let a = 1')
+    writeFileSync(join(root, 'assets/app-abcd1234.js.br'), brotliCompressSync('let a = 1'))
     s = await start({ port: 0, root })
   })
   afterAll(() => s.close())
@@ -171,6 +175,16 @@ describe('http and socket', () => {
     expect(await (await get('/?room=<script>')).text()).toContain('content="Hexodus"')
     expect((await get('/..%2f..%2fetc/passwd')).status).toBe(403)
     expect((await get('/nope')).status).toBe(404)
+  })
+  it('hands out packed scripts to those who can read them', async () => {
+    const get = (enc: string) => fetch(`http://127.0.0.1:${s.port}/assets/app-abcd1234.js`, { headers: { 'accept-encoding': enc } })
+    const packed = await get('gzip, br')
+    expect(packed.headers.get('content-encoding')).toBe('br')
+    expect(packed.headers.get('vary')).toBe('Accept-Encoding')
+    expect(await packed.text()).toBe('let a = 1')
+    const plain = await get('gzip')
+    expect(plain.headers.get('content-encoding')).toBeNull()
+    expect(await plain.text()).toBe('let a = 1')
   })
   it('answers over a real socket', async () => {
     const ws = new WebSocket(`ws://127.0.0.1:${s.port}/ws`)

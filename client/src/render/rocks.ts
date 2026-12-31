@@ -1,230 +1,37 @@
 import * as THREE from 'three'
 import { edgeAt, LAVA_Y } from './coords.ts'
 import { COLD, shared } from './glsl.ts'
-import { LAKE, LAKE_UV } from './lava.ts'
+import { AFTER_COLUMNS, at, Ground, LAKE, N, Rng, SEED, SHORE, type GroundData } from './ground.ts'
+import { LAKE_UV } from './lava.ts'
 
-type P = { x: number; z: number }
-const STEP = 2.05
-const N = 38
-const W = 2 * N + 1
-const at = (q: number, k: number) => (q + N) * W + (k + N)
-
-/** Where the columns stand: a disturbed honeycomb with bays and islands, low at the lake, a crater wall far out. */
-export class Shore {
-  readonly px = new Float32Array(W * W)
-  readonly pz = new Float32Array(W * W)
-  /** Height of the top, NaN where the lake is open. */
-  readonly top = new Float32Array(W * W).fill(NaN)
-
-  constructor(readonly r: () => number) {
-    for (let q = -N; q <= N; q++) for (let k = -N; k <= N; k++) {
-      const i = at(q, k)
-      this.px[i] = (q + k / 2) * STEP + (r() - 0.5) * 1.2
-      this.pz[i] = k * STEP * 0.866 + (r() - 0.5) * 1.2
-    }
-    for (let q = -N + 2; q <= N - 2; q++) for (let k = -N + 2; k <= N - 2; k++) {
-      const i = at(q, k)
-      const x = this.px[i]!
-      const z = this.pz[i]!
-      const d = Math.hypot(x, z)
-      if (d < 12.5 || d > 54) continue
-      const wall = THREE.MathUtils.smoothstep(d, 24, 46)
-      const clump = Math.sin(x * 0.21 + 1.3) * Math.cos(z * 0.19 - 0.6) + Math.sin(x * 0.07 - z * 0.09) * 0.8 + Math.sin(x * 0.47 + z * 0.31) * 0.28
-      const here = 0.02 + wall * 1.1 + clump * 0.55 + (r() - 0.5) * 0.34
-      if (here < 0.12) continue
-      // neighbours stand at nearly the same height and break off in steps
-      const raw = 0.5 + Math.max(0, clump) * 3.6 + wall * (9.5 + clump * 4.5) + Math.sin(x * 0.6) * Math.cos(z * 0.55) * 1.1
-      const broken = r() < 0.1 ? 0.8 + r() * 1.6 : 0
-      this.top[i] = LAVA_Y + Math.max(0.3, Math.round(raw / 0.85) * 0.85 + (r() - 0.5) * 0.8 - (here < 0.3 ? 0.9 : 0) - broken)
-    }
-  }
-  has(q: number, k: number): boolean {
-    return Math.abs(q) <= N && Math.abs(k) <= N && !Number.isNaN(this.top[at(q, k)]!)
-  }
-  /** Nearest lattice point to a place. */
-  private nearest(x: number, z: number): { q: number; k: number; d: number; i: number } {
-    const k0 = Math.round(z / (STEP * 0.866))
-    const q0 = Math.round(x / STEP - k0 / 2)
-    let best = { q: q0, k: k0, d: Infinity, i: 0 }
-    for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) {
-      const q = q0 + a
-      const k = k0 + b
-      if (Math.abs(q) > N || Math.abs(k) > N) continue
-      const i = at(q, k)
-      const d = Math.hypot(this.px[i]! - x, this.pz[i]! - z)
-      if (d < best.d) best = { q, k, d, i }
-    }
-    return best
-  }
-  /** Height of whatever lies below a point: a column's top, or the lake. */
-  floor(x: number, z: number): number {
-    const t = this.top[this.nearest(x, z).i]!
-    return Number.isNaN(t) ? LAVA_Y : t
-  }
-  /** Open lake with some room around? */
-  open(x: number, z: number, room = 1.6): boolean {
-    for (let i = 0; i < 6; i++) if (this.floor(x + Math.cos(i * 1.047) * room, z + Math.sin(i * 1.047) * room) > LAVA_Y) return false
-    return this.floor(x, z) === LAVA_Y
-  }
-  /** Distance from the rock over the lake, 0–4 units, as a texture. */
-  map(size = 256): THREE.DataTexture {
-    const data = new Uint8Array(size * size)
-    for (let j = 0; j < size; j++) for (let i = 0; i < size; i++) {
-      const x = ((i + 0.5) / size - 0.5) * 2 * LAKE
-      const z = ((j + 0.5) / size - 0.5) * 2 * LAKE
-      const n = this.nearest(x, z)
-      let d = 5
-      for (let a = -3; a <= 3; a++) for (let b = -3; b <= 3; b++) {
-        if (!this.has(n.q + a, n.k + b)) continue
-        const c = at(n.q + a, n.k + b)
-        d = Math.min(d, Math.hypot(this.px[c]! - x, this.pz[c]! - z) - 1.02)
-      }
-      data[j * size + i] = Math.max(0, Math.min(1, d / 4)) * 255
-    }
-    const t = new THREE.DataTexture(data, size, size, THREE.RedFormat)
+/** The rock around the lake: the numbers of ground.ts as things Three.js can draw. */
+export class Shore extends Ground {
+  readonly r: () => number
+  /** Distance from the rock over the lake, 0–4 units; empty until `fill`. */
+  readonly shoreMap: THREE.DataTexture
+  readonly columnGeometry = new THREE.BufferGeometry()
+  constructor() {
+    super(new Rng(SEED))
+    this.rng.state = AFTER_COLUMNS
+    this.r = this.rng.next
+    const t = (this.shoreMap = new THREE.DataTexture(null, SHORE, SHORE, THREE.RedFormat))
     t.wrapS = t.wrapT = THREE.MirroredRepeatWrapping
     t.minFilter = t.magFilter = THREE.LinearFilter
     t.unpackAlignment = 1
-    t.needsUpdate = true
-    return t
   }
-
-  /** Every column is one cell of the Voronoi diagram over the lattice, stacked from blocks with worn, chipped rims. */
-  columns(): THREE.BufferGeometry {
-    const { r } = this
-    const pos: number[] = []
-    const nor: number[] = []
-    const tan: number[] = []
-    const uv: number[] = []
-    const tone: number[] = []
-    const V = THREE.Vector3
-    let lit = 0
-    const put = (p: THREE.Vector3, n: THREE.Vector3, t: THREE.Vector3, u: number, v: number, shade: number, rim: number) => {
-      pos.push(p.x, p.y, p.z)
-      nor.push(n.x * 127, n.y * 127, n.z * 127)
-      tan.push(t.x * 127, t.y * 127, t.z * 127)
-      uv.push(u, v)
-      tone.push(Math.min(255, shade * 160), rim * 255, lit * 255)
-    }
-    for (let q = -N + 2; q <= N - 2; q++) for (let k = -N + 2; k <= N - 2; k++) {
-      if (!this.has(q, k)) continue
-      const i0 = at(q, k)
-      const c: P = { x: this.px[i0]!, z: this.pz[i0]! }
-      const y = this.top[i0]!
-      const far = Math.hypot(c.x, c.z) > 33
-      let poly: (P & { to: number })[] = [[-3, -3], [3, -3], [3, 3], [-3, 3]].map(([x, z]) => ({ x: c.x + x!, z: c.z + z!, to: -1 }))
-      let open = 0
-      let all = 0
-      for (let a = -3; a <= 3; a++) for (let b = -3; b <= 3; b++) {
-        const hex = Math.max(Math.abs(a), Math.abs(b), Math.abs(a + b))
-        if (!hex || hex > 3) continue
-        const w = 1 / (hex * hex)
-        all += w
-        if (!this.has(q + a, k + b)) open += w
-        if (hex > 2) continue
-        const o = at(q + a, k + b)
-        const nx = this.px[o]! - c.x
-        const nz = this.pz[o]! - c.z
-        const lim = (this.px[o]! ** 2 + this.pz[o]! ** 2 - c.x * c.x - c.z * c.z) / 2
-        const cut: typeof poly = []
-        poly.forEach((p, i) => {
-          const e = poly[(i + 1) % poly.length]!
-          const s0 = p.x * nx + p.z * nz - lim
-          const s1 = e.x * nx + e.z * nz - lim
-          const x = { x: p.x + ((e.x - p.x) * s0) / (s0 - s1), z: p.z + ((e.z - p.z) * s0) / (s0 - s1) }
-          // `to`: which neighbour lies beyond the edge that starts here
-          if (s0 <= 0) cut.push(s1 > 0 ? p : p)
-          if (s0 <= 0 && s1 > 0) cut.push({ ...x, to: o })
-          else if (s0 > 0 && s1 <= 0) cut.push({ ...x, to: p.to })
-        })
-        poly = cut
-      }
-      lit = Math.min(1, 0.05 + (open / all) * 1.9)
-      // worn outline: every edge gets points in between, set back a little at random
-      const rim: (P & { to: number })[] = []
-      poly.forEach((p, i) => {
-        const e = poly[(i + 1) % poly.length]!
-        const len = Math.hypot(e.x - p.x, e.z - p.z)
-        if (len < 0.1) return
-        const parts = far ? 1 : Math.max(1, Math.round(len / 0.42))
-        for (let m = 0; m < parts; m++) {
-          const f = m / parts
-          const back = (m === 0 ? 0.045 : 0) + r() * 0.05
-          const x = p.x + (e.x - p.x) * f
-          const z = p.z + (e.z - p.z) * f
-          rim.push({ x: x + (c.x - x) * back, z: z + (c.z - z) * back, to: p.to })
-        }
-      })
-      if (rim.length < 3) continue
-      const shade = 0.62 + r() * 0.62
-      const tx = (r() - 0.5) * 0.2
-      const tz = (r() - 0.5) * 0.2
-      const dome = (r() - 0.35) * 0.16
-      const lay = (p: P, s: number, dy: number) => {
-        const x = c.x + (p.x - c.x) * s
-        const z = c.z + (p.z - c.z) * s
-        return new V(x, y + dy + (x - c.x) * tx + (z - c.z) * tz, z)
-      }
-      const chip = rim.map(() => (r() < 0.16 ? 0.5 + r() * 0.9 : r() * 0.45))
-      const middle = new V(c.x, y + dome, c.z)
-      const inner = rim.map((p, i) => lay(p, 0.88 - chip[i]! * 0.13, 0))
-      const outer = rim.map((p, i) => lay(p, 0.985, -0.06 - chip[i]! * 0.3))
-      const turn = r() * 6.28
-      const [cs, sn, off] = [Math.cos(turn), Math.sin(turn), r() * 9]
-      const tTop = new V(cs, 0, sn)
-      const top = (p: THREE.Vector3, nn: THREE.Vector3, s: number, rr: number) => put(p, nn, tTop, (cs * p.x + sn * p.z) * 0.2 + off, (sn * p.x - cs * p.z) * 0.2 + off, s, rr)
-      const up = new V(-tx, 1, -tz).normalize()
-      const M = rim.length
-      // the joints of this column: blocks of one to two and a half units
-      const joints = [0]
-      while (joints.at(-1)! < y - LAVA_Y + 1) joints.push(joints.at(-1)! + (far ? 6 : 0.9 + r() * 1.7))
-      const width = joints.map((_, i) => (i ? 0.955 + r() * 0.04 : 0.985))
-      let run = off
-      for (let i = 0; i < M; i++) {
-        const j = (i + 1) % M
-        const [a, b, ia, ib] = [outer[i]!, outer[j]!, inner[i]!, inner[j]!]
-        const t = new V(b.x - a.x, 0, b.z - a.z)
-        const len = t.length()
-        t.normalize()
-        const side = new V(t.z, 0, -t.x)
-        const bev = up.clone().addScaledVector(side, 0.9).normalize()
-        const soft = up.clone().addScaledVector(side, 0.16).normalize()
-        for (const [p, nn, rr] of [[middle, up, 1], [ib, soft, 1], [ia, soft, 1]] as const) top(p, nn, shade, rr)
-        for (const [p, nn, rr] of [[ia, soft, 1], [ib, soft, 1], [b, bev, 0.85], [ia, soft, 1], [b, bev, 0.85], [a, bev, 0.85]] as const) top(p, nn, shade * 1.12, rr)
-        // the wall, only as far down as it can be seen: to the neighbour's top or into the lake
-        const nTop = rim[i]!.to >= 0 ? this.top[rim[i]!.to]! : NaN
-        const low = Number.isNaN(nTop) ? LAVA_Y - 0.9 : nTop - 0.5
-        const back = t.clone().negate()
-        for (let s = 0; s + 1 < joints.length; s++) {
-          const ya = s === 0 ? null : y - joints[s]!
-          if ((ya ?? y) < low) break
-          const yb = y - joints[s + 1]!
-          const at0 = (p: P, w: number, yy: number) => new V(c.x + (p.x - c.x) * w, yy, c.z + (p.z - c.z) * w)
-          const g = 0.05
-          const a0 = ya === null ? a : at0(rim[i]!, width[s]!, ya - g)
-          const b0 = ya === null ? b : at0(rim[j]!, width[s]!, ya - g)
-          const a1 = at0(rim[i]!, width[s + 1]! + 0.012, yb)
-          const b1 = at0(rim[j]!, width[s + 1]! + 0.012, yb)
-          const dark = Number.isNaN(nTop) ? 0.7 : 0.45
-          const quad = (p0: THREE.Vector3, p1: THREE.Vector3, p2: THREE.Vector3, p3: THREE.Vector3, nn: THREE.Vector3, r0: number, r1: number) => {
-            const w = (p: THREE.Vector3, u: number, rr: number) => put(p, nn, back, -u * 0.2, p.y * 0.2 + off, shade, rr)
-            w(p0, run, r0); w(p1, run + len, r0); w(p2, run + len, r1)
-            w(p0, run, r0); w(p2, run + len, r1); w(p3, run, r1)
-          }
-          quad(a0, b0, b1, a1, side, s === 0 ? 0.8 : dark, dark * 0.6)
-          // the joint: a shadowed groove
-          if (!far && yb > low) quad(a1, b1, at0(rim[j]!, width[s + 1]!, yb - g), at0(rim[i]!, width[s + 1]!, yb - g), new V(side.x, -0.5, side.z).normalize(), 0.12, 0.12)
-        }
-        run += len
-      }
-    }
-    const g = new THREE.BufferGeometry()
-    g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3))
-    g.setAttribute('normal', new THREE.Int8BufferAttribute(nor, 3, true))
-    g.setAttribute('along', new THREE.Int8BufferAttribute(tan, 3, true))
-    g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2))
-    g.setAttribute('tone', new THREE.Uint8BufferAttribute(tone, 3, true))
-    return g
+  /** The numbers have arrived. */
+  fill(d: GroundData): void {
+    this.shoreMap.image.data = d.shore
+    this.shoreMap.needsUpdate = true
+    const c = d.columns
+    const g = this.columnGeometry
+    g.setAttribute('position', new THREE.BufferAttribute(c.pos, 3))
+    g.setAttribute('normal', new THREE.BufferAttribute(c.nor, 3, true))
+    g.setAttribute('along', new THREE.BufferAttribute(c.tan, 3, true))
+    g.setAttribute('uv', new THREE.BufferAttribute(c.uv, 2))
+    g.setAttribute('tone', new THREE.BufferAttribute(c.tone, 3, true))
+    // it stands all around the camera: nothing to measure or to cull
+    g.boundingSphere = new THREE.Sphere(new THREE.Vector3(), 80)
   }
 
   /** The rock the board was cut from: a bundle of columns hanging under it, longest in the middle, broken at the ends. */

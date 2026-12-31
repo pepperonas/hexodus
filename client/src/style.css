@@ -27,8 +27,49 @@ button, input { font: inherit; color: inherit; }
 button { cursor: pointer; }
 :focus-visible { outline: 2px solid var(--molten); outline-offset: 3px; }
 #view { position: fixed; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; outline: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
-#fade { position: fixed; inset: 0; background: var(--void); pointer-events: none; transition: opacity 1.4s ease; }
-#fade.gone { opacity: 0; }
+/* ---- loading: stands on its own, before any script has arrived ---- */
+#boot { position: fixed; inset: 0; z-index: 20; overflow: hidden; }
+#boot.open { pointer-events: none; }
+.boot-cover { position: absolute; inset: 0; background: var(--void); display: grid; place-items: center; }
+.boot-glow { position: absolute; left: 50%; top: 100%; width: 150vmax; height: 90vmax; translate: -50% -38%; background: radial-gradient(closest-side, rgba(214, 66, 12, 0.36), rgba(120, 28, 6, 0.16) 52%, transparent); animation: boot-breathe 3.6s ease-in-out infinite alternate; }
+@keyframes boot-breathe { from { opacity: 0.65; } }
+.boot-mid { position: relative; display: grid; justify-items: center; width: min(84vw, 560px, 74vh); }
+.boot-board { width: 100%; margin: -6% 0 -5%; transform: perspective(900px) rotateX(48deg); }
+.boot-board svg { display: block; width: 100%; overflow: visible; }
+.boot-rim { fill: #100c0d; stroke: #ff8a3c; stroke-width: 1.3; stroke-linejoin: round; }
+.boot-seams { fill: none; stroke: #ff7a2f; stroke-width: 0.75; opacity: 0.75; }
+.boot-rim, .boot-seams { stroke-dasharray: 1; animation: boot-draw 0.9s ease-out backwards; }
+@keyframes boot-draw { from { stroke-dashoffset: 1; } }
+.boot-cells use { fill: url(#boot-melt); opacity: 0; transition: opacity 0.4s; }
+.boot-cells .on { opacity: 0.92; }
+/* the middle catches fire by itself while the code is on its way */
+.boot-cells use:nth-child(-n + 7) { animation: boot-lit 0.4s 0.5s both; }
+.boot-cells use:nth-child(n + 2):nth-child(-n + 4) { animation-delay: 1s; }
+.boot-cells use:nth-child(n + 5):nth-child(-n + 7) { animation-delay: 1.8s; }
+@keyframes boot-lit { from { opacity: 0; } to { opacity: 0.92; } }
+.boot-cells .on:nth-child(n) { animation: none; }
+.boot-name { display: block; width: 62%; fill: var(--bone); }
+.boot-name path + path { fill: var(--ember); }
+.boot-bar { width: 62%; height: 4px; margin: 20px 0 12px; border-radius: 2px; background: rgba(255, 176, 120, 0.16); overflow: hidden; }
+.boot-bar b { display: block; height: 100%; border-radius: 2px; background: linear-gradient(90deg, #d1470b, var(--ember) 60%, #ffe0b0); transform: scaleX(0.04); transform-origin: left; transition: transform 0.35s ease-out; will-change: transform; }
+.boot-word { min-height: 24px; margin: 0; font: 500 16px/1.5 var(--body); color: var(--ash); text-align: center; }
+.failed .boot-word { color: var(--bone); font-size: 17px; }
+.failed .boot-bar { visibility: hidden; }
+.boot-sparks i { position: absolute; left: calc(var(--x, 50) * 1%); bottom: -8px; width: 5px; height: 5px; border-radius: 50%; background: radial-gradient(#ffe6bd, #ff7a2f 55%, transparent 72%); opacity: 0; animation: boot-rise 4.2s linear infinite; }
+@keyframes boot-rise { 8% { opacity: 1; } 60% { opacity: 0.8; } 100% { opacity: 0; transform: translate(26px, -88vh) scale(0.4); } }
+.boot-sparks i:nth-child(1) { --x: 12; animation-delay: -1.2s; animation-duration: 4.6s; }
+.boot-sparks i:nth-child(2) { --x: 21; animation-delay: -3.1s; animation-duration: 5.2s; }
+.boot-sparks i:nth-child(3) { --x: 29; animation-delay: -0.4s; animation-duration: 3.8s; }
+.boot-sparks i:nth-child(4) { --x: 38; animation-delay: -2.2s; animation-duration: 4.9s; }
+.boot-sparks i:nth-child(5) { --x: 46; animation-delay: -3.6s; animation-duration: 4.2s; }
+.boot-sparks i:nth-child(6) { --x: 53; animation-delay: -1.7s; animation-duration: 5.4s; }
+.boot-sparks i:nth-child(7) { --x: 60; animation-delay: -0.9s; animation-duration: 3.9s; }
+.boot-sparks i:nth-child(8) { --x: 67; animation-delay: -2.8s; animation-duration: 4.7s; }
+.boot-sparks i:nth-child(9) { --x: 74; animation-delay: -4.1s; animation-duration: 5.1s; }
+.boot-sparks i:nth-child(10) { --x: 81; animation-delay: -0.2s; animation-duration: 4.3s; }
+.boot-sparks i:nth-child(11) { --x: 88; animation-delay: -2.5s; animation-duration: 5.6s; }
+.boot-sparks i:nth-child(12) { --x: 94; animation-delay: -1.4s; animation-duration: 4.4s; }
+.boot-edge { position: absolute; inset: 0; background: radial-gradient(circle, #ffe2b0, #ff9a48 30%, #ff6a1e 70%); clip-path: polygon(0 0, 0 0, 0 0); }
 .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
 
 /* ---- game: plates and tools ---- */

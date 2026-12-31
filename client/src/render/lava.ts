@@ -1,11 +1,12 @@
 import * as THREE from 'three'
 import { LAVA_Y } from './coords.ts'
 import { COLD, HEAT, shared } from './glsl.ts'
+import { LAKE } from './ground.ts'
 
-/** The simulated lake reaches this far from the centre in x and z; beyond it is mirrored. */
-export const LAKE = 36
 const HITS = 10
 const STEP = 1 / 30
+/** Steps of the past before the first look. */
+const WARM = 60
 
 /** The slow current that carries the crust; the simulation and the picture must agree on it. */
 const FLOW = /* glsl */ `
@@ -30,6 +31,8 @@ export class LavaSim {
   private readonly heats = new Float32Array(HITS)
   private readonly queue: [number, number, number, number, number][] = []
   private rest = 0
+  /** The lake in its former fineness, to be taken over. */
+  private old: THREE.WebGLRenderTarget | null = null
   private warm = false
 
   constructor(shore: THREE.Texture, size = 512) {
@@ -41,11 +44,11 @@ export class LavaSim {
     this.quad = new THREE.Mesh(g, new THREE.ShaderMaterial({
       depthTest: false,
       depthWrite: false,
-      uniforms: { ...shared, uPrev: { value: null }, uShore: { value: shore }, uHit: { value: this.hits }, uHeat: { value: this.heats }, uDt: { value: STEP }, uTexel: { value: 1 / size }, uFirst: { value: 1 } },
+      uniforms: { ...shared, uPrev: { value: null }, uShore: { value: shore }, uHit: { value: this.hits }, uHeat: { value: this.heats }, uDt: { value: STEP }, uTexel: { value: 1 / size }, uFirst: { value: 1 }, uCopy: { value: 0 } },
       vertexShader: 'varying vec2 vUv; void main() { vUv = position.xy * 0.5 + 0.5; gl_Position = vec4(position.xy, 0.0, 1.0); }',
       fragmentShader: /* glsl */ `precision highp float; precision highp int;
         uniform sampler2D uPrev, uNoise, uShore; uniform vec4 uHit[${HITS}]; uniform float uHeat[${HITS}];
-        uniform float uTime, uDt, uTexel, uFirst; varying vec2 vUv;
+        uniform float uTime, uDt, uTexel, uFirst, uCopy; varying vec2 vUv;
         ${FLOW}
         vec2 hash2(ivec2 c) {
           uvec2 v = uvec2(c + 4096);
@@ -54,6 +57,7 @@ export class LavaSim {
           return vec2(v) / 4294967295.0;
         }
         void main() {
+          if (uCopy > 0.5) { gl_FragColor = texture2D(uPrev, vUv); return; }
           vec2 p = (vUv - 0.5) * ${(2 * LAKE).toFixed(1)};
           vec4 s = texture2D(uPrev, vUv);
           float T = texture2D(uPrev, vUv - flow(p) * uDt / ${(2 * LAKE).toFixed(1)}).r;
@@ -127,35 +131,59 @@ export class LavaSim {
     if (this.queue.length < 60) this.queue.push([x, z, power, radius, heat])
   }
 
-  /** Changes the fineness; the lake starts anew. */
+  /** Changes the fineness; the lake stays as it is. */
   resize(size: number): void {
     if (this.a.width === size) return
-    this.a.dispose()
+    if (this.warm && !this.old) this.old = this.a
+    else this.a.dispose()
     this.b.dispose()
     this.a = LavaSim.target(size)
     this.b = LavaSim.target(size)
     this.quad.material.uniforms.uTexel!.value = 1 / size
     this.map.value = this.a.texture
-    this.warm = false
+  }
+
+  private aged = 0
+  /** Lets some of the time pass that lies before the first look, so that the crust has a history. True when it is done. */
+  age(r: THREE.WebGLRenderer, steps: number): boolean {
+    const u = this.quad.material.uniforms
+    const before = r.getRenderTarget()
+    const t = shared.uTime.value
+    u.uDt!.value = 0.12
+    for (; steps > 0 && this.aged < WARM; steps--, this.aged++) {
+      u.uFirst!.value = this.aged === 0 ? 1 : 0
+      shared.uTime.value = t - (WARM - this.aged) * 0.12
+      this.pass(r, true)
+    }
+    shared.uTime.value = t
+    u.uDt!.value = STEP
+    u.uFirst!.value = 0
+    r.setRenderTarget(before)
+    return (this.warm = this.aged >= WARM)
+  }
+  private takeOver(r: THREE.WebGLRenderer): void {
+    const u = this.quad.material.uniforms
+    u.uPrev!.value = this.old!.texture
+    u.uCopy!.value = 1
+    r.setRenderTarget(this.a)
+    r.render(this.quad, this.cam)
+    u.uCopy!.value = 0
+    this.old!.dispose()
+    this.old = null
+  }
+  /** How much of that is done, 0–1. */
+  get share(): number {
+    return this.aged / WARM
+  }
+  /** What must be compiled before the first look, and for which kind of target. */
+  get program(): { mesh: THREE.Mesh; target: THREE.WebGLRenderTarget } {
+    return { mesh: this.quad, target: this.a }
   }
 
   update(r: THREE.WebGLRenderer, dt: number): void {
-    const u = this.quad.material.uniforms
     const before = r.getRenderTarget()
-    if (!this.warm) {
-      // let a few seconds pass before anybody looks, so that the crust has a history
-      this.warm = true
-      const t = shared.uTime.value
-      u.uDt!.value = 0.12
-      for (let i = 0; i < 60; i++) {
-        u.uFirst!.value = i === 0 ? 1 : 0
-        shared.uTime.value = t - (60 - i) * 0.12
-        this.pass(r, true)
-      }
-      shared.uTime.value = t
-      u.uDt!.value = STEP
-      u.uFirst!.value = 0
-    }
+    if (!this.warm) this.age(r, WARM)
+    if (this.old) this.takeOver(r)
     this.rest = Math.min(this.rest + dt, STEP * 3)
     while (this.rest >= STEP) {
       this.rest -= STEP

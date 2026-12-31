@@ -18,6 +18,10 @@ Abalone-style marble game (never use that trademark in the UI, meta tags or imag
 - The plate's reflections are compressed in `board.ts` (`lights_fragment_end`): without that, the environment's light panels turn it light grey as soon as somebody turns the board. After changes to light or plate look from several sides (`rig.pose`).
 - An unfinished game against the AI is kept in localStorage `hexodus-game` (`store.ts`); whatever the page stores must be named in `client/public/datenschutz.html`.
 - Every move in `tour.ts` is checked by the rules while it plays (`Script.go` throws); e2e `films1`/`films2` run all films. `demo.ts` must stay a legal, finished game (unit test).
+- Start: `client/src/boot.ts` is the entry and must stay tiny; it starts the ground worker, streams the photographs, drives the loading screen (`tools/boot-screen.ts` writes it into the HTML, `#boot` in `style.css`) and only then imports `main.ts`, which awaits `Stage.create`. Nothing heavy in one piece: `pause()` between steps; shaders are compiled in parallel in `Stage.warmUp` before the first picture, `ground.ts` (no Three.js!) runs in a worker at the same time.
+- `const { X } = THREE` switches off tree shaking for the whole library (+190 kB): always write `THREE.X`.
+- `AFTER_COLUMNS` in `ground.ts` is the state of the random numbers after the columns; change the columns and the test tells the new value.
+- The build writes `.br` copies of scripts and styles; the server sends them, nginx leaves them alone.
 - Client and server must come from the same tree (`tools/build-id.ts`); a page of another build is told to reload.
 - CSP: `style-src 'self'`, no inline styles in HTML; set styles through the CSSOM. `server/csp.ts` and `deploy/hexodus.celox.io.conf` carry the same string (tested).
 - Changing search weights or levels: re-measure with `npm run arena`. The current centre values beat a steeper set with 78 %; still flatter ones came out even (48 %); `threat: 180` lost 40 of 40.

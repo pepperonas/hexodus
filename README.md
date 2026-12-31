@@ -56,6 +56,17 @@ Selbstspiel mit wechselnden Farben (`npm run arena -- <a> <b> [Partien] [Prozess
 
 Kein Remis nach Originalregel; hier endet eine Partie remis bei dreifacher Stellungswiederholung oder nach 100 Zügen je Seite ohne gefallene Kugel.
 
+## Laden
+
+Der Ladebildschirm steht fertig in der HTML-Seite und erscheint, bevor eine Zeile Spielcode angekommen ist. Das Brett zeichnet sich, und seine 61 Mulden entzünden sich mit dem echten Fortschritt (geladene Bytes und erledigte Arbeit). Danach öffnet sich ein Sechseck zur Szene.
+
+Gemessen gegen die Fassung davor, abwechselnd auf demselben, stark ausgelasteten Rechner (Median):
+
+| | erstes Bild | spielbereit | längste Blockade |
+|---|---|---|---|
+| Rechner, ohne Netzverzögerung | 0,47 → 0,06 s | 0,46 → 0,28 s | 256 ms → keine über 50 ms |
+| Handyprofil: 9 Mbit/s, 60 ms, CPU vierfach gedrosselt | 2,3 → 0,33 s | 2,6 → 1,5 s | 1,4 → 0,15 s |
+
 ## Bildquellen
 
 Gestein im Hintergrund: „Dark Rock“ und „Rock Boulder Cracked“ von [Poly Haven](https://polyhaven.com) (CC0), je zu einer Textur gepackt (`client/src/render/tex`: Rot und Grün = Normale, Blau = Helligkeit bzw. Risse). Alles andere entsteht im Programm: Der Lavasee ist eine kleine Strömungsrechnung auf der Grafikkarte (Hitze, Kruste, Risse, Wellen), und stürzende Kugeln reißen darin wirklich Löcher auf.
@@ -67,7 +78,7 @@ npm install
 npm run dev                          # Seite auf http://localhost:5173
 npm run build && npm run server      # Seite und Server auf http://127.0.0.1:4289
 npm test && npm run typecheck
-npm run build && npm run build:server && npm run e2e   # fünfzehn Abläufe im echten Browser
+npm run build && npm run build:server && npm run e2e   # sechzehn Abläufe im echten Browser
 npm run icons                        # Icons neu zeichnen
 deploy/deploy.sh                     # ausrollen (nur sauberer main == origin/main)
 ```

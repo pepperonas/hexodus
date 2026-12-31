@@ -2,10 +2,9 @@ import * as THREE from 'three'
 import { LAVA_Y } from './coords.ts'
 import { Drops, Smoke } from './fx.ts'
 import { COLD, photoTexture, shared } from './glsl.ts'
+import type { GroundData } from './ground.ts'
 import { LavaSim, lavaSurface } from './lava.ts'
 import { basalt, Shore } from './rocks.ts'
-import basaltUrl from './tex/basalt.webp'
-import crustUrl from './tex/crust.webp'
 
 export interface Abyss {
   group: THREE.Group
@@ -24,19 +23,20 @@ export interface Abyss {
   setDensity(k: number): void
   /** The photographs of the rock are there. */
   ready: Promise<unknown>
+  photos: { value: THREE.Texture | null }[]
+  sim: LavaSim
+  /** The ground has been computed. */
+  fill(d: GroundData): void
 }
 
-const rng = (s: number) => () => ((s = (Math.imul(s, 1103515245) + 12345) & 0x7fffffff) / 0x7fffffff)
-
-export function makeAbyss(): Abyss {
+export async function makeAbyss(photos: { crust: Promise<Blob>; basalt: Promise<Blob> }, pause: () => Promise<void>): Promise<Abyss> {
   const group = new THREE.Group()
   const uCrust = { value: null as THREE.Texture | null }
   const uBasalt = { value: null as THREE.Texture | null }
-  const ready = Promise.all([photoTexture(crustUrl, uCrust), photoTexture(basaltUrl, uBasalt)])
+  const ready = Promise.all([photoTexture(photos.crust, uCrust), photoTexture(photos.basalt, uBasalt)])
 
-  const r = rng(4711)
-  const shore = new Shore(r)
-  const shoreMap = shore.map()
+  const shore = new Shore()
+  const { r, shoreMap } = shore
   const sim = new LavaSim(shoreMap)
   const lava = lavaSurface(sim, shoreMap, uCrust)
   lava.renderOrder = 2
@@ -68,7 +68,8 @@ export function makeAbyss(): Abyss {
   sky.renderOrder = 3
   group.add(sky)
 
-  const cols = new THREE.Mesh(shore.columns(), basalt('column', uBasalt, sim.map))
+  await pause()
+  const cols = new THREE.Mesh(shore.columnGeometry, basalt('column', uBasalt, sim.map))
   cols.renderOrder = 1
   const blocks = shore.boulders(basalt('boulder', uBasalt, sim.map))
   blocks.renderOrder = 1
@@ -77,6 +78,8 @@ export function makeAbyss(): Abyss {
   smoke.mesh.renderOrder = 4
   const under = shore.underside(basalt('hanging', uBasalt, sim.map))
   group.add(under, cols, blocks, drops.mesh, smoke.mesh)
+
+  await pause()
 
   // rising embers, moved entirely on the graphics card
   const N = 900
@@ -261,6 +264,14 @@ export function makeAbyss(): Abyss {
       sparks.visible = any
     },
     ready,
+    photos: [uCrust, uBasalt],
+    sim,
+    fill(d) {
+      const noise = shared.uNoise.value as THREE.DataTexture
+      noise.image.data = d.noise
+      noise.needsUpdate = true
+      shore.fill(d)
+    },
     setDensity(k) {
       eg.setDrawRange(0, Math.round(N * k))
       smoke.amount = k

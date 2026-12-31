@@ -4,6 +4,7 @@ import { CODE_LENGTH, isCode, type End, type ServerMsg } from '../../shared/net/
 import { Ai } from './ai.ts'
 import { Sound } from './audio.ts'
 import { Attract } from './attract.ts'
+import { codeHere, ground, pause, photos, progress, reveal } from './boot.ts'
 import { onLongPress, onTaps } from './cheat.ts'
 import { lessons } from './guide.ts'
 import { getLang, setLang, t, type Key, type Lang } from './i18n.ts'
@@ -27,9 +28,9 @@ setLang(S.lang)
 
 const sound = new Sound()
 sound.set(S.volume, S.muted)
-const stage = new Stage(canvas)
+codeHere()
+const stage = await Stage.create(canvas, S.quality, { ground, photos }, pause, (p, what) => progress(p, what && t(({ rock: 'bootRock', fire: 'bootFire', load: 'bootLoad', polish: 'bootPolish' } as const)[what])))
 const attract = new Attract(stage)
-stage.setQuality(S.quality)
 
 let match: Match | null = null
 let names: { me: string; foe: string } = { me: '', foe: '' }
@@ -730,9 +731,9 @@ if (held && !(isCode(room) && room !== held)) {
   show(() => sheet(h('h1', {}, t('playOnline')), h('p', {}, t('rejoining')), h('div', { class: 'pulse', 'aria-hidden': 'true' }, h('i'), h('i'), h('i')), h('div', { class: 'stack' }, btn('cancel', home))))
 } else if (isCode(room)) show(invited(room))
 stage.onFrame = () => {
-  if (stage.frames < 4 || !stage.loaded) return
-  $('fade').classList.add('gone')
+  if (stage.frames < 2) return
   stage.onFrame = null
+  reveal()
 }
 // for the browser tests and the picture tools
 Object.assign(window, { __hexodus: { stage, match: () => match, conn: () => conn, sound, attract, tour: () => tour, net: (t: 'resign') => conn?.send({ t }) } })
