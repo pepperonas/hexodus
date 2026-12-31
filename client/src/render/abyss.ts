@@ -273,7 +273,8 @@ export async function makeAbyss(photos: { crust: Promise<Blob>; basalt: Promise<
       // slow, heavy rings
       for (let i = 0; i < 4; i++) later(0.12 + i * 0.28, () => sim.hit(x, z, i % 2 ? 2.1 : -2.1, 2.3 + i * 0.55, 0, 0.32))
       for (let i = 0; i < 9; i++) later(0.24 + i * 0.2, () => smoke.puff(x + (Math.random() - 0.5) * 1.9, LAVA_Y + 0.4 + i * 0.25, z + (Math.random() - 0.5) * 1.9, 0.75 + Math.random() * 0.75, 3.4 + Math.random() * 2.8, 0.36))
-      burst(new THREE.Vector3(x, LAVA_Y + 0.2, z), 130, 9.5, 2.1)
+      // not all in one picture: a hundred sparks on one spot are a flash
+      for (let i = 0; i < 5; i++) later(0.008 + i * 0.014, () => burst(new THREE.Vector3(x, LAVA_Y + 0.2, z), 26, 9.5, 2.1))
     },
     simmer(x, z, k) {
       const now = shared.uTime.value

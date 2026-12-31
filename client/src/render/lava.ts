@@ -315,7 +315,8 @@ export function lavaSurface(sim: LavaSim, shore: THREE.Texture, uCrust: { value:
           float off = abs(fract(an) - 0.5) * sd * 0.571;
           float w = 0.02 + 0.13 * max(0.0, 1.0 - sd / len) * (0.5 + fine2.b);
           ray = (1.0 - smoothstep(w * 0.35, w + 0.05, off)) * smoothstep(reach, reach - 0.7, sd) * smoothstep(0.35, 0.8, sd) * exp(-age * 0.62);
-          shock *= uShock.w; ray *= uShock.w;
+          // in slow motion this is a fifth of a second: there at once it would be a flash
+          shock *= uShock.w * smoothstep(0.0, 0.015, age); ray *= uShock.w;
         }
         tear += shock * 0.34;
         float open = smoothstep(0.56, 0.74, tear);

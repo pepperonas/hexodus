@@ -29,6 +29,8 @@ export class Drops {
         void main() {
           vO = position + instanceMatrix[3].xyz * 0.0 + float(gl_InstanceID) * 3.7;
           vec3 p = position * (1.0 + 0.16 * sin(position.y * 5.0 + float(gl_InstanceID)) * cos(position.x * 4.0));
+          // right in front of the lens a drop would light up the whole picture and be gone in the next
+          p *= smoothstep(0.8, 4.2, length((modelViewMatrix * vec4(instanceMatrix[3].xyz, 1.0)).xyz));
           vec4 mv = modelViewMatrix * instanceMatrix * vec4(p, 1.0);
           vN = normalize(normalMatrix * mat3(instanceMatrix) * normal); vV = -mv.xyz; vH = heat;
           gl_Position = projectionMatrix * mv;

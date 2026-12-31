@@ -368,7 +368,8 @@ export class Caption {
   private readonly drawFx = (now: number): void => {
     const ctx = this.ctx2d
     if (!ctx) return
-    const dt = Math.min(0.05, (now - this.fxLast) / 1000)
+    // the first picture may carry an earlier time than the call that asked for it
+    const dt = Math.min(0.05, Math.max(0, (now - this.fxLast) / 1000))
     this.fxLast = now
     ctx.clearRect(0, 0, innerWidth, innerHeight)
 

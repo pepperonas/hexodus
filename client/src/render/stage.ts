@@ -97,6 +97,10 @@ export class Stage {
   private blaze = 0
   private drama = 0
   private impact = 0
+  /** What the blow is heading for: a picture brightened at once is seen as flicker. */
+  private jolt = 0
+  /** Halfway between the two, for both: the first picture of a blow changes hardly anything. */
+  private readonly swell = { blaze: 0, jolt: 0 }
   private composer: EffectComposer | null = null
   private bokeh: BokehPass | null = null
   private bloom: UnrealBloomPass | null = null
@@ -666,7 +670,7 @@ export class Stage {
         this.board.pulse(0, 0, 2.0)
         if (!this.reduced) {
           this.rig.shake = grand ? 1.55 : 0.7
-          if (grand) this.impact = 1
+          if (grand) this.jolt = 1
         }
       }
       if (state >= 2) {
@@ -682,10 +686,10 @@ export class Stage {
           const back = grand ? 1.65 : 0
           this.abyss.erupt(p.x - tx * back + out.x * back * 0.34, p.z - tz * back + out.z * back * 0.34)
           this.sound?.erupt?.(p.x / 14)
-          this.blaze = 180
+          this.blaze = 125
           if (grand) {
             this.rig.shake = Math.max(this.rig.shake, 0.95)
-            this.impact = Math.max(this.impact, 0.55)
+            this.jolt = Math.max(this.jolt, 0.35)
           }
         }
         if (!grand && age > 0.9) end()
@@ -876,9 +880,13 @@ export class Stage {
       g.visible = u.value > 0.01
     }
     this.scene.environmentIntensity = 1 - 0.45 * shared.uCold.value
-    this.flash.intensity += (this.blaze - this.flash.intensity) * (1 - Math.exp(-real * 16))
+    const soft = 1 - Math.exp(-real * 18)
+    this.swell.blaze += (this.blaze - this.swell.blaze) * soft
+    this.swell.jolt += (this.jolt - this.swell.jolt) * soft
+    this.flash.intensity += (this.swell.blaze - this.flash.intensity) * soft
     this.blaze *= Math.exp(-real * 2.1)
-    this.impact *= Math.exp(-real * 4.8)
+    this.impact += (this.swell.jolt - this.impact) * (1 - Math.exp(-real * 10))
+    this.jolt *= Math.exp(-real * 3)
     this.drama += ((this.rig.shot.on ? 1 : 0) - this.drama) * (1 - Math.exp(-real * 2.5))
     if (this.bloom) this.bloom.strength = 0.3 + this.impact * 0.52
     if (this.grade) {
