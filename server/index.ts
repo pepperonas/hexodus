@@ -25,6 +25,7 @@ const TYPES: Record<string, string> = {
   '.ico': 'image/x-icon',
   '.webmanifest': 'application/manifest+json',
   '.woff2': 'font/woff2',
+  '.mp3': 'audio/mpeg',
   '.txt': 'text/plain; charset=utf-8',
   '.xml': 'application/xml; charset=utf-8',
 }
@@ -81,7 +82,10 @@ export function start(o: StartOptions): Promise<Running> {
     }
     const modified = Math.floor(st.mtimeMs / 1000) * 1000
     const since = Date.parse(String(req.headers['if-modified-since'] ?? ''))
-    const cache = { 'cache-control': HASHED.test(rel) ? 'public, max-age=31536000, immutable' : 'no-cache', 'last-modified': new Date(modified).toUTCString() }
+    const cache = {
+      'cache-control': HASHED.test(rel) ? 'public, max-age=31536000, immutable' : rel.startsWith('voices/') ? 'public, max-age=2592000' : 'no-cache',
+      'last-modified': new Date(modified).toUTCString(),
+    }
     // the build packs scripts and styles more tightly than nginx would on the fly
     let send = file
     if (/\.(js|css)$/.test(rel) && rel.startsWith('assets/')) {

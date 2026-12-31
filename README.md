@@ -12,6 +12,7 @@ Kugel-Duell auf einem sechseckigen Obsidianbrett über einem Lava-Abgrund. Wer z
 - **Zwei Aufstellungen:** Blüten (Turnierstandard) und klassisch.
 - **Anleitung** in acht kurzen Filmen auf dem echten Brett (Ziel, Aufstellung, Ziehen, Seitwärts, Schieben, was nicht geht, Steuerung, Tipps), danach vier Aufgaben zum Selbermachen.
 - **Weiterspielen:** Eine angefangene Partie gegen die KI wartet im Menü, auch nach dem Schließen der Seite.
+- **Stimmen des Abgrunds:** 350 deutsche, dämonisch vertonte Sprüche (100 je Farbe beim Sturz einer Kugel, 50 Begrüßungen je Stimme beim Start, je 25 Siegessprüche für Onyx und Perle). Onyx spricht männlich, Perle weiblich; gemischte Decks im Browser verhindern Wiederholungen, bis alle Sprüche durch sind.
 - Deutsch und Englisch, installierbar (PWA), Maus, Finger und Tastatur.
 
 ## Bedienung
@@ -74,6 +75,10 @@ Gestein im Hintergrund: „Dark Rock“ und „Rock Boulder Cracked“ von [Poly
 ### Der Sturz
 
 Eine hinausgeschobene Kugel fällt nach echter Starrkörper-Physik (`client/src/render/physics.ts`, 600 Schritte je Sekunde): Sie rollt mit Reibung bis zur Kante, kippt über deren Rundung, löst sich dort, wo der Anpressdruck null wird, fällt mit 9,8 und behält ihren Drall. In der zähen Schmelze wirken Auftrieb und Widerstand: Sie taucht ein, kommt einmal glühend hoch und versinkt. Zeitlupe ist nur ein langsamer abgespieltes Stück derselben Bahn, beim Kippen und beim Einschlag. Die Kamera fällt mit. Ein Tipp aufs Brett oder eine Taste überspringt die Szene; mit reduzierter Bewegung bleiben Kamera und Zeit normal. Krone, Strahl und Krustenschollen: `client/src/render/impact.ts`.
+
+### Stimmen
+
+Alle 350 MP3-Dateien unter `client/public/voices/` werden von `tools/generate-voices.py` erzeugt (`uvx --from edge-tts python3 tools/generate-voices.py`): 100 Sturz-Sprüche in beiden Stimmen (`m/` für Onyx, `f/` für Perle), 50 Begrüßungen beim ersten Klick/Tipp (`greet/m/`, `greet/f/`) und je 25 Spielende-Sprüche (`end/m/` für Onyx-Sieg, `end/f/` für Perle-Sieg). Sie werden nicht beim Installieren des Service Workers vorgeladen, sondern erst im Spiel nach Bedarf geladen; der jeweils nächste Spruch liegt bereits im Hintergrund bereit.
 
 ## Entwickeln
 

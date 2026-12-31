@@ -27,7 +27,7 @@ interface Marble {
 }
 type Job = (dt: number) => boolean
 
-export type StageSound = { hit(strength: number, x: number): void; roll(x: number): void; tip(s: number, x: number): void; drop(s: number): void; splash(): void; blurp(k: number, x: number): void }
+export type StageSound = { hit(strength: number, x: number): void; roll(x: number): void; tip(s: number, x: number): void; drop(s: number): void; splash(): void; blurp(k: number, x: number): void; taunt?(fallen: Color): void }
 export type Mark = { cell: number; kind: 'target' | 'push' | 'strike' | 'hover' | 'last' | 'select' | 'cursor' | 'hint' | 'good' }
 
 const COLORS: Record<Mark['kind'], [number, number, number, number]> = {
@@ -578,6 +578,7 @@ export class Stage {
         state = 1
         this.sound?.hit(0.16, p.x / 5)
         this.sound?.drop(grand ? 1.95 : 1.5)
+        this.sound?.taunt?.(m.color)
         if (!this.reduced) this.abyss.crumbs(p.x - out.x * 0.33, 0, p.z - out.z * 0.33, out.x, out.z)
       }
       if (state < 2) {

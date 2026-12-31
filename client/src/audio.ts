@@ -1,13 +1,46 @@
+import type { Color } from '../../shared/game/index.ts'
+import {
+  END_COUNT,
+  END_F_KEY,
+  END_LONG_FROM,
+  END_M_KEY,
+  endUrl,
+  GREET_COUNT,
+  GREET_KEY,
+  GREET_LONG_FROM,
+  greetUrl,
+  VoiceDeck,
+  voiceForFallen,
+  voiceForWinner,
+  voiceUrl,
+  type VoiceGender,
+} from './audio/voice.ts'
 import type { StageSound } from './render/stage.ts'
 
-/** All sound is made here: struck stone, rolling, falling, the hiss of the lava and the hum of the deep. */
+/** All sound is made here: struck stone, rolling, falling, the hiss of the lava, the hum of the deep, and the voices of the abyss. */
 export class Sound implements StageSound {
   private ctx: AudioContext | null = null
   private out!: GainNode
   private wet!: GainNode
+  private voiceGain!: GainNode
   private noise!: AudioBuffer
   private volume = 0.7
   private muted = false
+  private readonly deck = new VoiceDeck()
+  private readonly greetDeck = new VoiceDeck({ count: GREET_COUNT, longFrom: GREET_LONG_FROM, cooldown: 8, key: GREET_KEY })
+  private readonly endDecks: Record<VoiceGender, VoiceDeck> = {
+    m: new VoiceDeck({ count: END_COUNT, longFrom: END_LONG_FROM, cooldown: 5, key: END_M_KEY }),
+    f: new VoiceDeck({ count: END_COUNT, longFrom: END_LONG_FROM, cooldown: 5, key: END_F_KEY }),
+  }
+  private readonly cache = new Map<string, AudioBuffer>()
+  private readonly inflight = new Map<string, Promise<AudioBuffer | null>>()
+  private speaking: { src: AudioBufferSourceNode; gain: GainNode } | null = null
+  private speechGen = 0
+  private greeted = false
+  private greetPick: { gender: VoiceGender; id: number } | null = null
+  private greetRaw: Promise<ArrayBuffer | null> | null = null
+  /** Voices speak during matches, never during background attract mode or instruction films. */
+  voice = false
 
   /** Browsers allow sound only after a gesture. */
   unlock(): void {
@@ -26,6 +59,9 @@ export class Sound implements StageSound {
     comp.connect(c.destination)
     this.out = c.createGain()
     this.out.connect(comp)
+    this.voiceGain = c.createGain()
+    this.voiceGain.gain.value = 1.0
+    this.voiceGain.connect(this.out)
     this.noise = c.createBuffer(1, c.sampleRate * 2, c.sampleRate)
     const d = this.noise.getChannelData(0)
     for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1
@@ -47,12 +83,14 @@ export class Sound implements StageSound {
     this.wet.connect(rev).connect(this.out)
     this.ambience()
     this.apply()
+    if (this.voice) this.primeVoice()
     document.addEventListener('visibilitychange', () => void (document.hidden ? c.suspend() : c.resume()))
   }
   set(volume: number, muted: boolean): void {
     this.volume = volume
     this.muted = muted
     this.apply()
+    if (muted) this.stopVoice()
   }
   private apply(): void {
     if (this.ctx) this.out.gain.setTargetAtTime(this.muted ? 0 : this.volume, this.ctx.currentTime, 0.05)
@@ -159,6 +197,122 @@ export class Sound implements StageSound {
       this.tone(f, 0.13, win ? 3.4 : 4, { type: 'sawtooth', attack: 0.25, at: i * (win ? 0.13 : 0.3), wet: 1, pan: (i % 3) - 1 })
       this.tone(f / 2, 0.12, 3.6, { attack: 0.3, at: i * 0.13, wet: 0.6 })
     })
+  }
+
+  /** Pre-fetches the next welcome greeting's bytes before any AudioContext exists (zero console warnings). */
+  prepareGreet(): void {
+    if (this.greeted || this.muted || this.greetPick) return
+    const gender: VoiceGender = Math.random() < 0.5 ? 'm' : 'f'
+    const id = this.greetDeck.peek()
+    this.greetPick = { gender, id }
+    this.greetRaw = fetch(greetUrl(gender, id))
+      .then((r) => (r.ok ? r.arrayBuffer() : null))
+      .catch(() => null)
+  }
+  /** Plays one diabolical German welcome greeting on the first user gesture when opening the app. */
+  greet(): void {
+    if (this.greeted || !this.ctx || this.muted) return
+    this.greeted = true
+    const id = this.greetDeck.draw()
+    const pick = this.greetPick?.id === id ? this.greetPick : { gender: (Math.random() < 0.5 ? 'm' : 'f') as VoiceGender, id }
+    const raw = this.greetPick?.id === id ? this.greetRaw : null
+    this.greetPick = null
+    this.greetRaw = null
+    const url = greetUrl(pick.gender, id)
+    this.stopVoice()
+    const gen = this.speechGen
+    const load = raw
+      ? raw.then((data) => (data && this.ctx ? this.ctx.decodeAudioData(data) : null)).catch(() => null)
+      : this.loadAudio(url)
+    void load.then((buf) => this.playVoice(buf, gen, 0.04, false))
+  }
+  /** Preloads the next shuffled drop saying and game-end verdicts so playback starts with zero latency. */
+  primeVoice(): void {
+    if (!this.ctx || !this.voice || this.muted) return
+    const id = this.deck.peek()
+    void this.loadAudio(voiceUrl('m', id))
+    void this.loadAudio(voiceUrl('f', id))
+    void this.loadAudio(endUrl('m', this.endDecks.m.peek()))
+    void this.loadAudio(endUrl('f', this.endDecks.f.peek()))
+  }
+  /** Fades out any active abyssal voice line and cancels pending playback. */
+  stopVoice(): void {
+    this.speechGen++
+    const cur = this.speaking
+    this.speaking = null
+    if (!cur || !this.ctx) return
+    const t = this.ctx.currentTime
+    try {
+      cur.gain.gain.cancelScheduledValues(t)
+      cur.gain.gain.setValueAtTime(Math.max(0.0001, cur.gain.gain.value), t)
+      cur.gain.gain.exponentialRampToValueAtTime(0.0001, t + 0.06)
+      cur.src.stop(t + 0.07)
+    } catch {
+      /* already stopped */
+    }
+  }
+  /** Plays a diabolical German saying when a marble plunges off the board (Onyx -> male, Pearl -> female). */
+  taunt(fallen: Color): void {
+    if (!this.ctx || !this.voice || this.muted) return
+    const gender = voiceForFallen(fallen)
+    const id = this.deck.draw()
+    this.stopVoice()
+    const gen = this.speechGen
+    void this.loadAudio(voiceUrl(gender, id)).then((buf) => this.playVoice(buf, gen, 0.22, true))
+    this.primeVoice()
+  }
+  /** Plays a victory verdict naming Onyx or Pearl when a match ends with a winner. */
+  victory(winner: Color | null): void {
+    if (!winner || !this.ctx || this.muted) return
+    const gender = voiceForWinner(winner)
+    const id = this.endDecks[gender].draw()
+    this.stopVoice()
+    const gen = this.speechGen
+    void this.loadAudio(endUrl(gender, id)).then((buf) => this.playVoice(buf, gen, 0.35, false))
+    if (this.voice) void this.loadAudio(endUrl(gender, this.endDecks[gender].peek()))
+  }
+  private playVoice(buf: AudioBuffer | null, gen: number, delay: number, matchOnly: boolean): void {
+    if (!buf || gen !== this.speechGen || !this.ctx || this.muted || document.hidden) return
+    if (matchOnly && !this.voice) return
+    const c = this.ctx
+    const src = c.createBufferSource()
+    src.buffer = buf
+    const gain = c.createGain()
+    gain.gain.value = 1
+    src.connect(gain).connect(this.voiceGain)
+    const entry = { src, gain }
+    this.speaking = entry
+    src.onended = () => {
+      if (this.speaking === entry) this.speaking = null
+    }
+    src.start(c.currentTime + delay)
+  }
+  private loadAudio(url: string): Promise<AudioBuffer | null> {
+    const hit = this.cache.get(url)
+    if (hit) return Promise.resolve(hit)
+    const pending = this.inflight.get(url)
+    if (pending) return pending
+    const c = this.ctx
+    if (!c) return Promise.resolve(null)
+    const job = fetch(url)
+      .then((r) => (r.ok ? r.arrayBuffer() : null))
+      .then((data) => (data ? c.decodeAudioData(data) : null))
+      .then((buf) => {
+        if (buf) {
+          this.cache.set(url, buf)
+          if (this.cache.size > 20) {
+            const oldest = this.cache.keys().next().value
+            if (oldest !== undefined) this.cache.delete(oldest)
+          }
+        }
+        return buf
+      })
+      .catch(() => null)
+      .finally(() => {
+        this.inflight.delete(url)
+      })
+    this.inflight.set(url, job)
+    return job
   }
 
   /** The hum of the abyss and, at random, the crackle of the crust. */

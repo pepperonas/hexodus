@@ -3,8 +3,8 @@ import { readdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join, relative, resolve } from 'node:path'
 import type { Plugin } from 'vite'
 
-/** Fetched by other sites or crawlers, never by the game. */
-const NOT_GAME = /^(og\.jpg|robots\.txt|sitemap\.xml|sw\.js)$|\.(map|br)$/
+/** Fetched by other sites, crawlers, or lazily on demand, never precached at install time. */
+const NOT_GAME = /^(og\.jpg|robots\.txt|sitemap\.xml|sw\.js|voices\/)|\.(map|br)$/
 
 /** Puts the list of this build's files, and a version made from their content, into the service worker. */
 export function injectPrecache(source: string, files: { name: string; data: Buffer }[]): string {

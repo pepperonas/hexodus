@@ -206,7 +206,10 @@ function labels(): void {
     labels()
     plate()
   }
-  undoBtn = tool('undo', 'undo', () => match?.undo())
+  undoBtn = tool('undo', 'undo', () => {
+    sound.stopVoice()
+    match?.undo()
+  })
   soundBtn = tool(S.muted ? 'mute' : 'sound', S.muted ? 'soundOff' : 'sound', mute)
   const quit = () => {
     // a game against the computer waits in the menu
@@ -261,6 +264,8 @@ function leaveMatch(): void {
   match?.dispose()
   match = null
   foeAway = false
+  sound.voice = false
+  sound.stopVoice()
   say(null)
   if (conn) {
     conn.leave()
@@ -306,6 +311,8 @@ function startTour(): void {
 function enter(mode: Mode, me: Color, layoutName: typeof S.layout, ev: Partial<MatchEvents>, start?: Match['game']): Match {
   match?.dispose()
   takeBoard()
+  sound.voice = true
+  sound.primeVoice()
   const m = (match = new Match(stage, mode, me, layoutName, { update: () => plate(), end: ended, send: () => true, select: () => sound.select(), ...ev }, start))
   stage.rig.menu = false
   hud.hidden = false
@@ -354,6 +361,7 @@ function ended(e: End): void {
   const m = match
   const won = e.winner === m.me
   sound.finale(e.winner === null ? null : won)
+  sound.victory(e.winner)
   $('live').textContent = t(e.winner === null ? 'draw' : won ? 'win' : 'lose')
   hud.hidden = true
   show(() => {
@@ -733,9 +741,20 @@ if (held && !(isCode(room) && room !== held)) {
   connect()
   show(() => sheet(h('h1', {}, t('playOnline')), h('p', {}, t('rejoining')), h('div', { class: 'pulse', 'aria-hidden': 'true' }, h('i'), h('i'), h('i')), h('div', { class: 'stack' }, btn('cancel', home))))
 } else if (isCode(room)) show(invited(room))
+if (!held) {
+  const welcome = () => {
+    removeEventListener('pointerdown', welcome, true)
+    removeEventListener('keydown', welcome, true)
+    sound.unlock()
+    sound.greet()
+  }
+  addEventListener('pointerdown', welcome, { capture: true, once: true })
+  addEventListener('keydown', welcome, { capture: true, once: true })
+}
 stage.onFrame = () => {
   if (stage.frames < 2) return
   stage.onFrame = null
+  if (!held) sound.prepareGreet()
   reveal()
 }
 // for the browser tests and the picture tools
