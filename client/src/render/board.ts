@@ -120,7 +120,7 @@ export function makeBoard(): Board {
         vec4 nz = texture2D(uNoise, vP.xz * 0.11);
         float band = texture2D(uNoise, vec2(vP.x * 0.05 + nz.r * 0.35, vP.z * 0.42 + nz.g * 0.5)).b;
         diffuseColor.rgb *= mix(0.55, 1.9, band);
-        diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * 0.55 + vec3(0.0022, 0.0016, 0.0014), gBowl);
+        diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.115, 0.108, 0.104) * (0.75 + 0.5 * nz.b), gBowl);
         // what the marbles take of the sky above this point, one by one
         gAo = 1.0;
         for (int i = 0; i < ${MAX_MARBLES}; i++) {
@@ -132,9 +132,9 @@ export function makeBoard(): Board {
         }
         gAo = mix(1.0, gAo, uBoardAo);
         // a bowl shades itself, most at its bottom
-        gAo *= mix(1.0, mix(0.22, 0.9, pow(bd / 0.385, 3.0)), gBowl);`)
+        gAo *= mix(1.0, mix(0.5, 1.0, pow(bd / 0.385, 2.0)), gBowl);`)
       .replace('#include <roughnessmap_fragment>', /* glsl */ `#include <roughnessmap_fragment>
-        roughnessFactor = mix(roughnessFactor * mix(0.75, 1.5, nz.a), 0.4, gBowl);`)
+        roughnessFactor = mix(roughnessFactor * mix(0.75, 1.5, nz.a), 0.62, gBowl);`)
       .replace('#include <normal_fragment_begin>', /* glsl */ `#include <normal_fragment_begin>
         {
           vec3 wn = vec3(0.0, 1.0, 0.0);
@@ -191,8 +191,8 @@ export function makeBoard(): Board {
         reflectedLight.directDiffuse *= mix(1.0, gAo, 0.6);
         reflectedLight.directSpecular *= mix(1.0, 0.3, gBowl);
         #ifdef USE_CLEARCOAT
-          clearcoatSpecularIndirect *= gAo * gAo * mix(1.0, 0.75, gBowl);
-          clearcoatSpecularDirect *= mix(1.0, 0.4, gBowl);
+          clearcoatSpecularIndirect *= gAo * gAo * mix(1.0, 0.12, gBowl);
+          clearcoatSpecularDirect *= mix(1.0, 0.04, gBowl);
         #endif`)
   }
   const plate = new THREE.Mesh(top, stone)

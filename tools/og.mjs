@@ -7,7 +7,7 @@ import { launch } from '../e2e/browser.mjs'
 
 const DIST = join(process.cwd(), 'dist')
 const OUT = process.argv[2] ?? join(DIST, 'og.jpg')
-const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.svg': 'image/svg+xml', '.woff2': 'font/woff2' }
+const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.svg': 'image/svg+xml', '.woff2': 'font/woff2', '.webp': 'image/webp' }
 const server = createServer((req, res) => {
   const f = join(DIST, normalize(new URL(req.url, 'http://x').pathname.replace(/\/$/, '/index.html')))
   if (!f.startsWith(DIST) || !existsSync(f) || !statSync(f).isFile()) return res.writeHead(404).end()

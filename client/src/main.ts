@@ -638,7 +638,7 @@ if (held && !(isCode(room) && room !== held)) {
   show(() => sheet(h('h1', {}, t('playOnline')), h('p', {}, t('rejoining')), h('div', { class: 'pulse', 'aria-hidden': 'true' }, h('i'), h('i'), h('i')), h('div', { class: 'stack' }, btn('cancel', home))))
 } else if (isCode(room)) show(invited(room))
 stage.onFrame = () => {
-  if (stage.frames < 4) return
+  if (stage.frames < 4 || !stage.loaded) return
   $('fade').classList.add('gone')
   stage.onFrame = null
 }

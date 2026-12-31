@@ -46,6 +46,71 @@ export function noiseTexture(): THREE.DataTexture {
   return tex
 }
 
+/**
+ * Plates of crust: a tiling Voronoi pattern of 6 × 6 cells. r: distance to the nearest border (1 = half a cell),
+ * g: a random value per plate.
+ */
+export function plateTexture(): THREE.DataTexture {
+  const N = 512
+  const C = 6
+  let s = 99173
+  const rnd = () => ((s = (Math.imul(s, 1103515245) + 12345) & 0x7fffffff) / 0x7fffffff)
+  const px = Float32Array.from({ length: C * C }, () => 0.08 + rnd() * 0.84)
+  const py = Float32Array.from({ length: C * C }, () => 0.08 + rnd() * 0.84)
+  const id = Float32Array.from({ length: C * C }, rnd)
+  const m = (a: number) => ((a % C) + C) % C
+  const data = new Uint8Array(N * N * 4)
+  const near: { x: number; y: number; k: number }[] = []
+  for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) {
+    const u = (i / N) * C
+    const v = (j / N) * C
+    near.length = 0
+    let best = 0
+    let bd = 99
+    for (let b = -2; b <= 2; b++) for (let a = -2; a <= 2; a++) {
+      const cx = Math.floor(u) + a
+      const cy = Math.floor(v) + b
+      const k = m(cy) * C + m(cx)
+      const x = cx + px[k]! - u
+      const y = cy + py[k]! - v
+      if (x * x + y * y < bd) {
+        bd = x * x + y * y
+        best = near.length
+      }
+      near.push({ x, y, k })
+    }
+    const o = near[best]!
+    let edge = 1
+    for (const n of near) {
+      const dx = n.x - o.x
+      const dy = n.y - o.y
+      const l = Math.hypot(dx, dy)
+      if (l > 1e-4) edge = Math.min(edge, ((o.x + n.x) * dx + (o.y + n.y) * dy) / (2 * l))
+    }
+    data.set([Math.min(255, edge * 2 * 255), id[o.k]! * 255, 0, 255], (j * N + i) * 4)
+  }
+  const t = new THREE.DataTexture(data, N, N, THREE.RGBAFormat)
+  t.wrapS = t.wrapT = THREE.RepeatWrapping
+  t.magFilter = THREE.LinearFilter
+  t.minFilter = THREE.LinearMipmapLinearFilter
+  t.generateMipmaps = true
+  t.anisotropy = 8
+  t.needsUpdate = true
+  return t
+}
+
+const flat = new THREE.DataTexture(new Uint8Array([128, 128, 128, 255]), 1, 1)
+flat.needsUpdate = true
+/** Photographed rock (CC0, Poly Haven): r, g the normal, b brightness (basalt) or cracks (crust). Flat grey until loaded. */
+export function photoTexture(url: string, target: { value: THREE.Texture | null }): Promise<void> {
+  target.value = flat
+  return new THREE.TextureLoader().loadAsync(url).then((t) => {
+    t.wrapS = t.wrapT = THREE.RepeatWrapping
+    t.anisotropy = 8
+    target.value = t
+  }, () => {})
+}
+
 /** Glow of hot rock: 0 cold, about 0.5 orange, 1 and more yellow-white. Linear HDR. */
 export const HEAT = /* glsl */ `
 vec3 heat(float t) {

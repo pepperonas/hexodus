@@ -88,6 +88,8 @@ export class Stage {
   /** Runs after every frame (labels that follow the scene, tests). */
   onFrame: (() => void) | null = null
   frames = 0
+  /** The rock's photographs are loaded (or cannot be). */
+  loaded = false
   /** Set by the picture tools: the clock stands still between their steps. */
   frozen = false
 
@@ -103,6 +105,8 @@ export class Stage {
     this.scene.add(this.board.group)
     this.abyss = makeAbyss()
     this.scene.add(this.abyss.group)
+    // a slow line must not keep the menu waiting: the photographs may follow
+    void Promise.race([this.abyss.ready, new Promise((ok) => setTimeout(ok, 5000))]).then(() => (this.loaded = true))
 
     const key = (this.key = new THREE.SpotLight(0xffe6cc, 820, 60, 0.36, 0.7, 2))
     // far enough out that its mirror image never lies on the plate, whichever side one plays from

@@ -45,6 +45,10 @@ Selbstspiel mit wechselnden Farben (`npm run arena -- <a> <b> [Partien] [Prozess
 
 Kein Remis nach Originalregel; hier endet eine Partie remis bei dreifacher Stellungswiederholung oder nach 100 Zügen je Seite ohne gefallene Kugel.
 
+## Bildquellen
+
+Gestein im Hintergrund: „Dark Rock“ und „Rock Boulder Cracked“ von [Poly Haven](https://polyhaven.com) (CC0), je zu einer Textur gepackt (`client/src/render/tex`: Rot und Grün = Normale, Blau = Helligkeit bzw. Risse). Alles andere entsteht im Programm.
+
 ## Entwickeln
 
 ```bash

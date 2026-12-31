@@ -18,6 +18,7 @@ Abalone-style marble game (never use that trademark in the UI, meta tags or imag
 - Changing search weights or levels: re-measure with `npm run arena`. The current centre values beat a steeper set with 78 %; still flatter ones came out even (48 %); `threat: 180` lost 40 of 40.
 - `Searcher.unmake` counts the column from `make`'s result; searching for its end is wrong when another own marble stands right behind (that bug hung the search once). `selfCheck` guards it.
 - The plate mesh is a flat hexagon plus one patch per cell whose rings follow the bowl; a polar grid frayed the bowl edges.
+- Background (`abyss.ts`): Voronoi columns in one merged mesh, `tone` = shade, occlusion, reach of the lake's light; lava = plate pattern (`plateTexture`) plus photographs. Bowls are satin graphite on purpose: glossy black ones looked like black marbles.
 - `window.__hexodus` is the door for e2e and picture tools. `stage.frozen` + `stage.step()` give repeatable pictures.
 
 - A dead phone socket still calls itself open: `connection.ts` pings and drops it (`check()` on `online` and `visibilitychange`). Moves are never queued; `Match.sync` calls `turn()` again so the autopilot repeats a move that did not leave.
