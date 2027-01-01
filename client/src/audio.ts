@@ -18,12 +18,50 @@ import {
 } from './audio/voice.ts'
 import type { StageSound } from './render/stage.ts'
 
+export interface SpeechEnvelope {
+  bins: Float32Array
+  step: number
+  start: number
+  end: number
+}
+
 export interface SpeechEvent {
   text: string
   gender: VoiceGender
   kind: 'drop' | 'greet' | 'end'
   duration: number
   delay: number
+  envelope?: SpeechEnvelope
+}
+
+/** Extracts a fast 40 Hz normalized RMS loudness envelope and real voiced start/end bounds from a decoded clip. */
+export function analyzeSpeech(buf: AudioBuffer): SpeechEnvelope {
+  const data = buf.getChannelData(0)
+  const step = 0.025
+  const win = Math.max(1, Math.round(buf.sampleRate * step))
+  const count = Math.max(1, Math.ceil(data.length / win))
+  const bins = new Float32Array(count)
+  let peak = 0
+  for (let i = 0; i < count; i++) {
+    const from = i * win
+    const to = Math.min(data.length, from + win)
+    let sum = 0
+    let n = 0
+    for (let k = from; k < to; k += 4) {
+      const v = data[k]!
+      sum += v * v
+      n++
+    }
+    const rms = n ? Math.sqrt(sum / n) : 0
+    bins[i] = rms
+    if (rms > peak) peak = rms
+  }
+  if (peak > 0) for (let i = 0; i < count; i++) bins[i] = bins[i]! / peak
+  let startIdx = 0
+  while (startIdx < count - 1 && bins[startIdx]! <= 0.08) startIdx++
+  let endIdx = count - 1
+  while (endIdx > startIdx && bins[endIdx]! <= 0.06) endIdx--
+  return { bins, step, start: startIdx * step, end: Math.min(buf.duration, (endIdx + 1) * step) }
 }
 
 /** All sound is made here: struck stone, rolling, falling, the hiss of the lava, the hum of the deep, and the voices of the abyss. */
@@ -405,7 +443,7 @@ export class Sound implements StageSound {
       if (this.speaking === entry) this.speaking = null
     }
     src.start(c.currentTime + delay)
-    if (meta) this.onSpeech?.({ ...meta, duration: buf.duration, delay })
+    if (meta) this.onSpeech?.({ ...meta, duration: buf.duration, delay, envelope: analyzeSpeech(buf) })
   }
   private loadAudio(url: string): Promise<AudioBuffer | null> {
     const hit = this.cache.get(url)

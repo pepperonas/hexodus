@@ -2,6 +2,8 @@ import { existsSync, statSync } from 'node:fs'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import { BLACK, WHITE } from '../shared/game/index.ts'
+import { analyzeSpeech } from '../client/src/audio.ts'
+import { alignBeats } from '../client/src/ui/caption.ts'
 import { DROP_TEXTS, END_ONYX_TEXTS, END_PEARL_TEXTS, GREET_TEXTS } from '../client/src/audio/texts.ts'
 import {
   END_COUNT,
@@ -136,5 +138,27 @@ describe('voice deck', () => {
         expect(statSync(p).size, `too small: ${p}`).toBeGreaterThan(3000)
       }
     }
+  })
+
+  it('extracts speech envelopes and aligns pause-separated phrases to voiced islands', () => {
+    // 4 s clip at 8 kHz: silence 0..0.3s, phrase 1 0.3..1.4s, pause 1.4..2.2s, phrase 2 2.2..3.1s, tail 3.1..4.0s
+    const sr = 8000
+    const data = new Float32Array(sr * 4)
+    for (let i = Math.round(0.3 * sr); i < Math.round(1.4 * sr); i++) data[i] = 0.6
+    for (let i = Math.round(2.2 * sr); i < Math.round(3.1 * sr); i++) data[i] = 0.8
+    const fakeBuf = { sampleRate: sr, duration: 4, getChannelData: () => data } as unknown as AudioBuffer
+    const env = analyzeSpeech(fakeBuf)
+    expect(env.start).toBeCloseTo(0.3, 1)
+    expect(env.end).toBeCloseTo(3.1, 1)
+    const { beats, speechEnd } = alignBeats('Oh, wie tragisch … für dich.', 4, 0.1, env)
+    expect(speechEnd).toBeCloseTo(3.2, 1)
+    expect(beats[0]!.at).toBeCloseTo(0.4, 1)
+    const punch = beats.find((b) => b.word.includes('für'))!
+    expect(punch.at).toBeGreaterThanOrEqual(2.25)
+    expect(punch.at).toBeLessThanOrEqual(2.4)
+    // Fallback without envelope still produces monotonic timings
+    const fb = alignBeats('Geschmolzen. Vergessen.', 4, 0.1)
+    expect(fb.beats).toHaveLength(2)
+    expect(fb.beats[1]!.at).toBeGreaterThan(fb.beats[0]!.at)
   })
 })
