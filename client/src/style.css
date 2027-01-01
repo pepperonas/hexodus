@@ -454,30 +454,30 @@ body:has(#draw:not([hidden])) #caption { opacity: 0; }
 .cap-field.jolt-big { animation: cap-jolt-big 0.28s cubic-bezier(0.16, 0.9, 0.3, 1); }
 @keyframes cap-jolt { 0% { transform: translate(0, 0); } 25% { transform: translate(-2.5px, 2.5px); } 60% { transform: translate(2px, -1.5px); } 100% { transform: translate(0, 0); } }
 @keyframes cap-jolt-big { 0% { transform: translate(0, 0) scale(1); } 20% { transform: translate(-5px, 4px) scale(1.015); } 48% { transform: translate(4px, -3px) scale(1.008); } 100% { transform: translate(0, 0) scale(1); } }
-.cap-slot { position: absolute; left: var(--x); top: var(--y); transform: translate(-50%, -50%) rotate(var(--tilt)); z-index: var(--z, 2); max-width: min(86vw, 720px); text-align: center; white-space: nowrap; transition: opacity 0.45s ease, transform 0.45s ease, filter 0.45s ease; }
-/* Soft dark volcanic halo behind every forged beat for razor-sharp contrast even directly over blazing molten lava */
-.cap-slot::before { content: ''; position: absolute; inset: -24% -22%; z-index: -1; border-radius: 999px; background: radial-gradient(ellipse at center, rgba(5, 2, 1, 0.84) 0%, rgba(5, 2, 1, 0.42) 56%, transparent 80%); opacity: 0; transition: opacity 0.25s ease; }
+.cap-slot { position: absolute; left: var(--x); top: var(--y); transform: translate(-50%, -50%) rotate(var(--tilt)) scale(var(--fit, 1)); z-index: var(--z, 2); max-width: min(94vw, 1120px); text-align: center; white-space: nowrap; transition: opacity 0.45s ease, transform 0.45s ease, filter 0.45s ease; }
+/* Deep volcanic contrast halo behind every forged beat so huge runes pop crisply even over blazing molten lava */
+.cap-slot::before { content: ''; position: absolute; inset: -26% -24%; z-index: -1; border-radius: 999px; background: radial-gradient(ellipse at center, rgba(4, 1, 0, 0.9) 0%, rgba(4, 1, 0, 0.54) 58%, transparent 82%); opacity: 0; transition: opacity 0.25s ease; }
 .cap-slot:has(.cap-ch.in)::before { opacity: 1; }
-.cap-slot.older { opacity: 0.6; transform: translate(-50%, calc(-50% - 4px)) rotate(var(--tilt)) scale(0.93); filter: brightness(0.82); }
-.cap-slot.accent.older { opacity: 0.78; transform: translate(-50%, calc(-50% - 2px)) rotate(var(--tilt)) scale(0.96); filter: brightness(0.92); }
-.cap-slot.vanish { opacity: 0; transform: translate(-50%, calc(-50% - 22px)) rotate(var(--tilt)) scale(0.88); filter: blur(7px); }
+.cap-slot.older { opacity: 0.72; transform: translate(-50%, calc(-50% - 4px)) rotate(var(--tilt)) scale(calc(var(--fit, 1) * 0.94)); filter: brightness(0.88); }
+.cap-slot.accent.older { opacity: 0.86; transform: translate(-50%, calc(-50% - 2px)) rotate(var(--tilt)) scale(calc(var(--fit, 1) * 0.97)); filter: brightness(0.95); }
+.cap-slot.vanish { opacity: 0; transform: translate(-50%, calc(-50% - 22px)) rotate(var(--tilt)) scale(calc(var(--fit, 1) * 0.88)); filter: blur(7px); }
 .cap-sp { display: inline-block; width: 0.38em; }
 .cap-ch { display: inline-block; opacity: 0; will-change: transform, opacity, filter; transform-origin: center 65%; -webkit-font-smoothing: antialiased; paint-order: stroke fill; }
 
 /* Runen-Schmiede / Buchstaben-Feuersturm (Pirata One) */
-.cap-runes .cap-slot { font-size: clamp(40px, 6.8vw, 88px); line-height: 1.08; }
-.cap-runes .cap-slot.accent { font-size: clamp(52px, 8.8vw, 114px); }
-.cap-runes .cap-ch { font: 400 1em/1.08 'Pirata One', Georgia, serif; letter-spacing: 0.035em; color: #fff4df; -webkit-text-stroke: 1.4px rgba(14, 4, 1, 0.92); text-shadow: 0 5px 0 #1c0501, 0 10px 26px rgba(0, 0, 0, 1), 0 0 calc(22px + var(--v, 0) * 32px) rgba(255, 102, 24, calc(0.86 + var(--v, 0) * 0.14)), 0 0 calc(46px + var(--v, 0) * 52px) rgba(225, 44, 8, calc(0.62 + var(--v, 0) * 0.38)); }
-.cap-f.cap-runes .cap-ch { color: #ffffff; -webkit-text-stroke: 1.3px rgba(18, 10, 6, 0.88); text-shadow: 0 5px 0 #22120b, 0 10px 26px rgba(0, 0, 0, 1), 0 0 calc(22px + var(--v, 0) * 32px) rgba(255, 232, 200, calc(0.85 + var(--v, 0) * 0.15)), 0 0 calc(44px + var(--v, 0) * 48px) rgba(230, 152, 86, calc(0.58 + var(--v, 0) * 0.4)); }
+.cap-runes .cap-slot { font-size: clamp(50px, 8.4vw, 112px); line-height: 1.06; }
+.cap-runes .cap-slot.accent { font-size: clamp(66px, 11vw, 146px); }
+.cap-runes .cap-ch { font: 400 1em/1.06 'Pirata One', Georgia, serif; letter-spacing: 0.035em; color: #fffaf0; -webkit-text-stroke: 2.2px rgba(10, 2, 0, 0.96); text-shadow: 0 6px 0 #160300, 0 12px 32px rgba(0, 0, 0, 1), 0 0 calc(26px + var(--v, 0) * 38px) rgba(255, 115, 28, calc(0.92 + var(--v, 0) * 0.08)), 0 0 calc(56px + var(--v, 0) * 64px) rgba(235, 52, 8, calc(0.72 + var(--v, 0) * 0.28)); }
+.cap-f.cap-runes .cap-ch { color: #ffffff; -webkit-text-stroke: 2px rgba(14, 7, 4, 0.94); text-shadow: 0 6px 0 #1c0e08, 0 12px 32px rgba(0, 0, 0, 1), 0 0 calc(26px + var(--v, 0) * 38px) rgba(255, 238, 212, calc(0.9 + var(--v, 0) * 0.1)), 0 0 calc(54px + var(--v, 0) * 58px) rgba(242, 166, 98, calc(0.68 + var(--v, 0) * 0.32)); }
 .cap-runes .cap-ch.in { animation: cap-forge 0.34s cubic-bezier(0.12, 0.98, 0.2, 1) forwards; }
 @keyframes cap-forge {
-  0%   { opacity: 0; transform: translateY(-22px) scale(1.9) rotate(var(--r)); filter: blur(6px) brightness(2.6); }
-  45%  { opacity: 1; transform: translateY(2px) scale(0.92) rotate(0deg); filter: blur(0) brightness(1.5); }
+  0%   { opacity: 0; transform: translateY(-24px) scale(1.92) rotate(var(--r)); filter: blur(6px) brightness(2.7); }
+  45%  { opacity: 1; transform: translateY(2px) scale(0.92) rotate(0deg); filter: blur(0) brightness(1.55); }
   100% { opacity: 1; transform: translateY(0) scale(1) rotate(0deg); filter: blur(0) brightness(1); }
 }
 
 .cap-still .cap-field { display: grid; place-items: center; }
-.cap-plain { margin: 0; max-width: min(86vw, 760px); text-align: center; text-wrap: balance; font: 400 clamp(40px, 6.4vw, 80px)/1.14 'Pirata One', Georgia, serif; letter-spacing: 0.03em; color: #fff4df; -webkit-text-stroke: 1.2px rgba(14, 4, 1, 0.9); paint-order: stroke fill; text-shadow: 0 5px 22px rgba(0, 0, 0, 1), 0 0 26px rgba(255, 96, 22, 0.9); }
+.cap-plain { margin: 0; max-width: min(90vw, 900px); text-align: center; text-wrap: balance; font: 400 clamp(48px, 7.6vw, 98px)/1.12 'Pirata One', Georgia, serif; letter-spacing: 0.03em; color: #fffaf0; -webkit-text-stroke: 1.8px rgba(10, 2, 0, 0.94); paint-order: stroke fill; text-shadow: 0 6px 26px rgba(0, 0, 0, 1), 0 0 30px rgba(255, 106, 24, 0.95); }
 .cap-f.cap-still .cap-plain { color: #fffcf7; text-shadow: 0 4px 18px rgba(0, 0, 0, 1), 0 0 20px rgba(255, 224, 190, 0.8); }
 
 @media (prefers-reduced-motion: reduce) {
