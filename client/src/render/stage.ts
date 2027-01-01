@@ -13,7 +13,7 @@ import { APOTHEM, BOWL_DEPTH, cellAtPoint, edgeAt, LAVA_Y, MARBLE_R, REST_Y, VX,
 import type { GroundData } from './ground.ts'
 import { G, plunge, read } from './physics.ts'
 import { shared } from './glsl.ts'
-import { ghostMaterial, marbleGeometry, marbleMaterial, type MarbleMat } from './marbles.ts'
+import { ghostMaterial, marbleGeometry, marbleMaterial, marblePositions, type MarbleMat } from './marbles.ts'
 import { AutoQuality, firstGuess, QUALITY, type Quality, type QualitySetting } from './quality.ts'
 
 interface Marble {
@@ -68,6 +68,11 @@ const Vignette = {
       float r = length(d);
       c.rgb *= 1.0 + uImpact * 0.24;
       c.rgb += vec3(0.28, 0.07, 0.01) * uImpact * smoothstep(0.2, 1.15, r);
+      // Filmic color grade: luminance-neutral split-tone (obsidian-cool shadows, amber highlights) + creamy highlight roll-off
+      float lum = dot(c.rgb, vec3(0.2126, 0.7152, 0.0722));
+      vec3 split = mix(vec3(0.97, 0.99, 1.04), vec3(1.02, 1.0, 0.96), smoothstep(0.08, 0.65, lum));
+      c.rgb *= split;
+      c.rgb /= 1.0 + 0.14 * max(vec3(0.0), c.rgb - 0.75);
       c.rgb *= 1.0 - mix(0.5, 0.88, uDrama) * smoothstep(mix(0.45, 0.26, uDrama), 1.22, r);
       float bar = 0.048 * smoothstep(0.35, 1.0, uDrama);
       c.rgb *= smoothstep(bar, bar + 0.008, min(vUv.y, 1.0 - vUv.y));
@@ -128,6 +133,7 @@ export class Stage {
     tell(0.06, 'rock')
     await pause()
     s.board = makeBoard()
+    marblePositions.value = s.board.marbles
     s.scene.add(s.board.group)
     await pause()
     s.abyss = await makeAbyss(from.photos, pause)
@@ -162,12 +168,13 @@ export class Stage {
     const { key } = this
     // far enough out that its mirror image never lies on the plate, whichever side one plays from
     key.position.set(-14, 13, -8)
+    key.angle = 0.33
     key.castShadow = true
-    key.shadow.camera.near = 11
-    key.shadow.camera.far = 31
-    key.shadow.bias = -0.0004
-    key.shadow.normalBias = 0.02
-    key.shadow.radius = 5
+    key.shadow.camera.near = 12.2
+    key.shadow.camera.far = 29
+    key.shadow.bias = -0.00035
+    key.shadow.normalBias = 0.018
+    key.shadow.radius = 4.5
     const rim = new THREE.DirectionalLight(0x7f9dff, 0.75)
     rim.position.set(9, 4, -9)
     const low = new THREE.HemisphereLight(0x10131f, 0x4a1505, 0.55)
@@ -238,35 +245,46 @@ export class Stage {
     tell(0.96)
   }
 
-  /** A dark studio of our own: a warm softbox overhead, a cool strip behind, fire from below. */
+  /** Procedural HDR volcanic cavern dome for PMREM: organic skylight opening, cool rim arch, burning magma horizon. */
   private makeEnvironment(): THREE.Texture {
     const s = new THREE.Scene()
-    const add = (w: number, h: number, c: [number, number, number], p: [number, number, number]) => {
-      const m = new THREE.Mesh(new THREE.PlaneGeometry(w, h), new THREE.MeshBasicMaterial({ color: new THREE.Color(...c), side: THREE.DoubleSide }))
-      m.position.set(...p)
-      m.lookAt(0, 0, 0)
-      s.add(m)
-    }
-    s.background = new THREE.Color(0.006, 0.006, 0.01)
-    add(5, 3.2, [9, 7.4, 5.6], [-4, 7.5, -3])
-    add(1.1, 7, [3.4, 3.2, 3.0], [7, 5, 3])
-    add(9, 0.9, [1.4, 2.2, 4.6], [3, 3.2, -9])
-    // the horizon burns: an unbroken band, brighter here and there
-    const band = new THREE.CylinderGeometry(10, 10, 3.4, 64, 6, true)
-    const col: number[] = []
-    const bp = band.attributes.position!
-    for (let i = 0; i < bp.count; i++) {
-      const an = Math.atan2(bp.getZ(i), bp.getX(i))
-      const v = Math.max(0, 1 - (bp.getY(i) + 1.7) / 3.4) ** 2 * (0.75 + 0.4 * Math.sin(an * 2 + 1) + 0.3 * Math.sin(an * 5))
-      col.push(1.5 * v, 0.3 * v, 0.04 * v)
-    }
-    band.setAttribute('color', new THREE.Float32BufferAttribute(col, 3))
-    const bandMesh = new THREE.Mesh(band, new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.DoubleSide }))
-    bandMesh.position.y = -3
-    s.add(bandMesh)
-    add(16, 16, [0.4, 0.065, 0.008], [0, -8, 0])
+    const dome = new THREE.Mesh(
+      new THREE.SphereGeometry(18, 64, 32),
+      new THREE.ShaderMaterial({
+        side: THREE.BackSide,
+        vertexShader: `varying vec3 vDir; void main() { vDir = normalize(position); gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`,
+        fragmentShader: /* glsl */ `varying vec3 vDir;
+          void main() {
+            vec3 d = normalize(vDir);
+            float an = atan(d.z, d.x);
+            // Deep obsidian cavern roof
+            vec3 c = vec3(0.005, 0.005, 0.009);
+            // Tight organic overhead cavern skylight (clean specular on Onyx, never washes out dark bowls)
+            vec3 keyD = normalize(vec3(-4.0, 7.5, -3.0));
+            float kDot = max(0.0, dot(d, keyD));
+            c += vec3(7.2, 5.8, 4.4) * pow(kDot, 36.0) + vec3(0.32, 0.25, 0.19) * pow(kDot, 12.0);
+            // Restrained warm side reflection across the cavern
+            vec3 fillD = normalize(vec3(7.0, 4.8, 3.0));
+            c += vec3(1.6, 1.45, 1.3) * pow(max(0.0, dot(d, fillD)), 24.0);
+            // Cool slate-blue rim arch behind the board to sculpt black Onyx edges
+            vec3 rimD = normalize(vec3(3.0, 3.0, -9.0));
+            float rimBand = pow(max(0.0, dot(d, rimD)), 16.0) * smoothstep(-0.08, 0.42, d.y);
+            c += vec3(1.25, 1.95, 3.9) * rimBand;
+            // Structured molten magma horizon band and glowing lava lake below
+            float horiz = exp(-pow((d.y + 0.2) * 5.2, 2.0));
+            float ripple = 0.72 + 0.35 * sin(an * 2.0 + 1.0) + 0.25 * sin(an * 5.0 - 0.6) + 0.14 * cos(an * 9.0);
+            c += vec3(1.35, 0.27, 0.038) * horiz * max(0.0, ripple);
+            float under = smoothstep(0.0, -0.68, d.y);
+            c += vec3(0.38, 0.065, 0.01) * under * (0.85 + 0.2 * sin(an * 3.0 + d.y * 5.0));
+            gl_FragColor = vec4(c, 1.0);
+          }`,
+      }),
+    )
+    s.add(dome)
     const p = new THREE.PMREMGenerator(this.renderer)
     const t = p.fromScene(s, 0.02).texture
+    dome.geometry.dispose()
+    dome.material.dispose()
     p.dispose()
     return t
   }
@@ -513,10 +531,15 @@ export class Stage {
             struck = true
             if (foe) {
               this.sound?.hit(1, x0 / 5)
-              this.board.pulse(x0 - dx * 0.5, z0 - dz * 0.5, 1)
-              this.abyss.burst(new THREE.Vector3(x0 - dx * 0.5, REST_Y + 0.1, z0 - dz * 0.5), 10, 1.7, 0.9)
+              const hx = x0 - dx * 0.5
+              const hz = z0 - dz * 0.5
+              this.board.pulse(hx, hz, 1)
+              this.abyss.burst(new THREE.Vector3(hx, REST_Y + 0.1, hz), 16, 2.2, 1.05)
+              if (!this.reduced) this.abyss.dust(hx, REST_Y + 0.05, hz, 1)
               this.rig.shake = this.reduced ? 0 : Math.max(this.rig.shake, 0.35)
             }
+            if (!falls) this.board.track(x0, z0, X[s.to]!, Z[s.to]!, foe ? 1 : 0.42)
+            else this.board.track(x0, z0, x0 + dx * 0.7, z0 + dz * 0.7, 1)
           }
           const u = Math.min(1, t / T)
           // a push starts hard and is braked by the bowl; a plain move starts softly
@@ -624,7 +647,7 @@ export class Stage {
         const airSpeed = THREE.MathUtils.clamp(fallSim / fallReal, 0.34, 0.92)
         airSlow = 1 - airSpeed
         splashExit = THREE.MathUtils.clamp(0.82 + (targetReal - 2.5) * 0.1, 0.82, 1.12)
-        eruptAt = splashExit * 0.68
+        eruptAt = splashExit * 0.42
         this.sound?.drop(fallReal)
         if (!this.reduced) this.abyss.crumbs(p.x - out.x * 0.33, 0, p.z - out.z * 0.33, out.x, out.z)
       }

@@ -1,7 +1,7 @@
 import { lakeReflection } from './marbles.ts'
 import * as THREE from 'three'
 import { LAVA_Y } from './coords.ts'
-import { Drops, Rush, Smoke } from './fx.ts'
+import { Drops, Rush, Smoke, Volumetrics } from './fx.ts'
 import { COLD, photoTexture, shared } from './glsl.ts'
 import { Crown, JET, Slabs } from './impact.ts'
 import type { GroundData } from './ground.ts'
@@ -29,6 +29,8 @@ export interface Abyss {
   onBlurp: ((k: number, x: number) => void) | null
   /** A shower of sparks from a point. */
   burst(at: THREE.Vector3, n: number, speed: number, up?: number): void
+  /** A tiny wisp of basalt dust & heat puff on a heavy Sumito push on the plate. */
+  dust(x: number, y: number, z: number, strength?: number): void
   update(dt: number, renderer: THREE.WebGLRenderer): void
   setDensity(k: number): void
   /** The photographs of the rock are there. */
@@ -85,6 +87,7 @@ export async function makeAbyss(photos: { crust: Promise<Blob>; basalt: Promise<
   blocks.renderOrder = 1
   const drops = new Drops(sim, shore)
   const smoke = new Smoke(shore)
+  const volumetrics = new Volumetrics()
   smoke.mesh.renderOrder = 4
   const under = shore.underside(basalt('hanging', uBasalt, sim.map))
   const crownMesh = new Crown()
@@ -93,7 +96,7 @@ export async function makeAbyss(photos: { crust: Promise<Blob>; basalt: Promise<
   rush.mesh.renderOrder = 5
   crownMesh.group.children.forEach((m) => (m.renderOrder = 1))
   slabs.mesh.renderOrder = 1
-  group.add(rush.mesh, crownMesh.group, slabs.mesh, under, cols, blocks, drops.mesh, smoke.mesh)
+  group.add(rush.mesh, crownMesh.group, slabs.mesh, under, cols, blocks, drops.mesh, smoke.mesh, volumetrics.group)
 
   await pause()
 
@@ -105,7 +108,13 @@ export async function makeAbyss(photos: { crust: Promise<Blob>; basalt: Promise<
   eg.setAttribute('position', new THREE.BufferAttribute(new Float32Array(N * 3), 3))
   eg.setAttribute('seed', new THREE.BufferAttribute(seeds, 4))
   eg.boundingSphere = new THREE.Sphere(new THREE.Vector3(), 200)
-  const spark = `precision highp float; varying float vA; void main() { float d = length(gl_PointCoord - 0.5) * 2.0; float a = smoothstep(1.0, 0.0, d); gl_FragColor = vec4(mix(vec3(2.4, 0.5, 0.06), vec3(3.2, 2.0, 0.8), a * a) * a * vA, 1.0);
+  // sharp forged diamond/ember spark kernel (zero soft polka-dot blobs)
+  const spark = `precision highp float; varying float vA; void main() {
+    vec2 q = (gl_PointCoord - 0.5) * 2.0;
+    float star = max(abs(q.x) * 1.45 + abs(q.y) * 0.72, length(q));
+    float a = smoothstep(1.0, 0.0, star);
+    float core = smoothstep(0.45, 0.0, length(q));
+    gl_FragColor = vec4(mix(vec3(2.4, 0.48, 0.05), vec3(3.6, 2.2, 0.95), core) * a * vA, 1.0);
     #include <tonemapping_fragment>
     #include <colorspace_fragment>
   }`
@@ -146,7 +155,7 @@ export async function makeAbyss(photos: { crust: Promise<Blob>; basalt: Promise<
     depthWrite: false,
     blending: THREE.AdditiveBlending,
     uniforms: { uPx: em.uniforms.uPx! },
-    vertexShader: `attribute float alpha; uniform float uPx; varying float vA; void main() { vA = alpha * 1.6; vec4 mv = modelViewMatrix * vec4(position, 1.0); gl_Position = projectionMatrix * mv; gl_PointSize = clamp(uPx * 0.05 * (0.4 + alpha) / -mv.z, 1.0, 18.0); }`,
+    vertexShader: `attribute float alpha; uniform float uPx; varying float vA; void main() { vec4 mv = modelViewMatrix * vec4(position, 1.0); vA = alpha * 1.45 * smoothstep(2.5, 5.5, -mv.z); gl_Position = projectionMatrix * mv; gl_PointSize = clamp(uPx * 0.05 * (0.4 + alpha) / -mv.z, 1.0, 18.0); }`,
     fragmentShader: spark,
   })
   const sparks = new THREE.Points(bg, bm)
@@ -232,6 +241,9 @@ export async function makeAbyss(photos: { crust: Promise<Blob>; basalt: Promise<
   const out: Abyss = {
     group,
     burst,
+    dust(x, y, z, strength = 1) {
+      smoke.puff(x, y, z, 0.34 + 0.14 * strength, 1.35, 0.16 * strength)
+    },
     onBlurp: null,
     rush: rush.speed,
     floor: (x, z) => shore.floor(x, z),
@@ -292,17 +304,17 @@ export async function makeAbyss(photos: { crust: Promise<Blob>; basalt: Promise<
       })
     },
     erupt(x, z) {
-      // it swells, bursts, plays for a second and falls back
+      // it swells, bursts right in view, and falls back smoothly before the camera clears the rim
       sim.hit(x, z, 5, 1.1, 0.95, 0.5)
-      const N = 26
-      for (let i = 0; i < N; i++) later(0.3 + i * 0.05, () => {
+      const N = 20
+      for (let i = 0; i < N; i++) later(0.08 + i * 0.042, () => {
         const f = Math.sin(((i + 1) / (N + 1)) * Math.PI) ** 0.6
         const n = 5
         for (let j = 0; j < n; j++) {
           const a = Math.random() * Math.PI * 2
           const out2 = Math.random() ** 1.5 * 1.5
-          const s = 0.07 + 0.25 * Math.random() ** 2.2
-          drops.throw(x + Math.cos(a) * 0.3, LAVA_Y + 0.1, z + Math.sin(a) * 0.3, Math.cos(a) * out2, 17.2 * f * (0.62 + 0.38 * Math.random() ** 0.7), Math.sin(a) * out2, s, 1.1 + Math.random() * 0.15)
+          const s = 0.07 + 0.22 * Math.random() ** 2.2
+          drops.throw(x + Math.cos(a) * 0.3, LAVA_Y + 0.1, z + Math.sin(a) * 0.3, Math.cos(a) * out2, 14.4 * f * (0.62 + 0.38 * Math.random() ** 0.7), Math.sin(a) * out2, s, 1.05 + Math.random() * 0.12)
         }
         if (i % 4 === 0) {
           sim.hit(x, z, i % 8 ? -2.4 : 2.4, 0.9, 1, 0.4)
@@ -310,7 +322,7 @@ export async function makeAbyss(photos: { crust: Promise<Blob>; basalt: Promise<
           out.onBlurp?.(f, x / 14)
         }
       })
-      later(0.32, () => burst(new THREE.Vector3(x, LAVA_Y + 0.4, z), 110, 9, 2))
+      later(0.12, () => burst(new THREE.Vector3(x, LAVA_Y + 0.4, z), 90, 8.5, 1.9))
     },
     update(dt, renderer) {
       const sh = shared.uShock.value
@@ -361,6 +373,7 @@ export async function makeAbyss(photos: { crust: Promise<Blob>; basalt: Promise<
     setDensity(k) {
       eg.setDrawRange(0, Math.round(N * k))
       smoke.amount = k
+      volumetrics.setStrength(k < 0.45 ? 0 : k < 0.8 ? 0.65 : 1)
       sim.resize(k >= 1 ? 512 : k > 0.5 ? 384 : 256)
     },
   }

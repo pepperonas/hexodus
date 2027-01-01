@@ -4,6 +4,7 @@ import { APOTHEM, BOWL_EDGE, BOWL_R, edgeAt, MARBLE_R, X, Z } from './coords.ts'
 import { COLD, HEAT, noiseTexture, shared } from './glsl.ts'
 
 export const MAX_MARBLES = 28
+const MAX_TRACKS = 8
 
 const bowlTop = Math.sqrt(BOWL_R ** 2 - BOWL_EDGE ** 2)
 const bowlY = (d: number): number => (d >= BOWL_EDGE ? 0 : bowlTop - Math.sqrt(BOWL_R ** 2 - d * d))
@@ -14,6 +15,8 @@ uniform sampler2D uNoise;
 uniform vec4 uCellFx[${CELLS}];
 uniform vec4 uMarble[${MAX_MARBLES}];
 uniform vec4 uWave[4];
+uniform vec4 uTrack[${MAX_TRACKS}];
+uniform vec2 uTrackMeta[${MAX_TRACKS}];
 uniform float uBoardAo;
 varying vec3 vP;
 varying float vFlat;
@@ -44,6 +47,8 @@ export interface Board {
   marbles: THREE.Vector4[]
   /** Sends a wave of heat through the seams from a point on the plate. */
   pulse(x: number, z: number, strength: number): void
+  /** Leaves a temporary cooling roll/friction trail on the basalt plate between two points. */
+  track(x0: number, z0: number, x1: number, z1: number, strength: number): void
 }
 
 export function makeBoard(): Board {
@@ -52,7 +57,9 @@ export function makeBoard(): Board {
   const fx = Array.from({ length: CELLS }, () => new THREE.Vector4())
   const marbles = Array.from({ length: MAX_MARBLES }, () => new THREE.Vector4(0, -99, 0, 0))
   const waves = Array.from({ length: 4 }, () => new THREE.Vector4(0, 0, -99, 0))
-  const uniforms = { ...shared, uCellFx: { value: fx }, uMarble: { value: marbles }, uWave: { value: waves }, uBoardAo: { value: 1 } }
+  const tracks = Array.from({ length: MAX_TRACKS }, () => new THREE.Vector4(0, 0, 0, 0))
+  const trackMeta = Array.from({ length: MAX_TRACKS }, () => new THREE.Vector2(-99, 0))
+  const uniforms = { ...shared, uCellFx: { value: fx }, uMarble: { value: marbles }, uWave: { value: waves }, uTrack: { value: tracks }, uTrackMeta: { value: trackMeta }, uBoardAo: { value: 1 } }
 
   // the plate: a flat hexagon with softened corners, its cells left out …
   const RAYS = 384
@@ -126,7 +133,7 @@ export function makeBoard(): Board {
     Object.assign(s.uniforms, uniforms)
     s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute float flatPart; varying float vFlat; varying vec3 vP;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvP = position; vFlat = flatPart;')
     s.fragmentShader = s.fragmentShader
-      .replace('#include <common>', `#include <common>\n${HEX}\nfloat gVein; float gBowl; float gAo; vec4 gFx; vec2 gLocal; float gInside;`)
+      .replace('#include <common>', `#include <common>\n${HEX}\nfloat gVein; float gBowl; float gAo; float gTrack; vec2 gTrackN; vec4 gFx; vec2 gLocal; float gInside;`)
       .replace('#include <color_fragment>', /* glsl */ `#include <color_fragment>
         vec2 ax = hexAxial(vP.xz);
         gInside = hexRing(ax) <= 4.0 ? 1.0 : 0.0;
@@ -163,15 +170,43 @@ export function makeBoard(): Board {
         }
         gAo = mix(1.0, gAo, uBoardAo);
         // a bowl shades itself, most at its bottom
-        gAo *= mix(1.0, mix(0.5, 1.0, pow(bd / 0.385, 2.0)), gBowl);`)
+        gAo *= mix(1.0, mix(0.5, 1.0, pow(max(0.0, bd / 0.385), 2.0)), gBowl);
+        // temporary roll & push friction tracks on the basalt surface ("tire tracks")
+        gTrack = 0.0;
+        gTrackN = vec2(0.0);
+        for (int i = 0; i < ${MAX_TRACKS}; i++) {
+          float age = uTime - uTrackMeta[i].x;
+          float str = uTrackMeta[i].y;
+          if (str <= 0.0 || age < 0.0 || age > 8.5) continue;
+          vec2 a = uTrack[i].xy;
+          vec2 b = uTrack[i].zw;
+          vec2 ab = b - a;
+          float len2 = max(1e-4, dot(ab, ab));
+          float proj = clamp(dot(vP.xz - a, ab) / len2, 0.0, 1.0);
+          vec2 diff = vP.xz - (a + ab * proj);
+          float d2 = dot(diff, diff);
+          if (d2 > 0.14) continue;
+          float fade = exp(-age * 0.42) * str;
+          float w = exp(-d2 / 0.014) * fade;
+          gTrack = min(1.0, gTrack + w);
+          gTrackN += diff * (w * 2.4);
+        }`)
       .replace('#include <roughnessmap_fragment>', /* glsl */ `#include <roughnessmap_fragment>
-        roughnessFactor = mix(roughnessFactor * mix(0.75, 1.5, nz.a), 0.62, gBowl);`)
+        vec4 nzHi = texture2D(uNoise, vP.xz * 0.58);
+        float rimPol = gInside * (1.0 - gBowl) * (1.0 - smoothstep(0.0, 0.06, length(gLocal) - ${BOWL_EDGE.toFixed(3)}));
+        float bowlFine = 0.58 + 0.12 * nzHi.b;
+        roughnessFactor = mix(roughnessFactor * mix(0.72, 1.48, nz.a * 0.65 + nzHi.r * 0.35), bowlFine, gBowl);
+        roughnessFactor = mix(roughnessFactor, 0.17, rimPol * 0.55);
+        roughnessFactor *= 1.0 - gTrack * 0.38;`)
       .replace('#include <normal_fragment_begin>', /* glsl */ `#include <normal_fragment_begin>
         {
           vec3 wn = vec3(0.0, 1.0, 0.0);
           float r = length(gLocal);
           if (gBowl > 0.0) {
             vec3 bn = normalize(vec3(-gLocal.x, sqrt(max(0.0, ${(BOWL_R * BOWL_R).toFixed(4)} - r * r)), -gLocal.y));
+            // faint turned-stone concentric micro-texture inside each bowl
+            float lathe = sin(r * 92.0) * 0.012 * smoothstep(0.05, 0.34, r);
+            bn.xz += gLocal / max(r, 1e-3) * lathe;
             wn = normalize(mix(wn, bn, gBowl));
           } else if (gInside > 0.5) {
             // a small chamfer round every bowl and along the seams catches the light
@@ -181,7 +216,8 @@ export function makeBoard(): Board {
             float sc = 1.0 - smoothstep(0.02, 0.055, e);
             wn.xz += normalize(gLocal + 1e-4) * sc * 0.5;
           }
-          wn.xz += (texture2D(uNoise, vP.xz * 0.23).rg - 0.5) * 0.02;
+          vec2 fineN = (texture2D(uNoise, vP.xz * 0.23).rg - 0.5) * 0.024 + (texture2D(uNoise, vP.xz * 0.85).ba - 0.5) * 0.014;
+          wn.xz += fineN + gTrackN * 0.14;
           normal = normalize((viewMatrix * vec4(normalize(wn), 0.0)).xyz);
           nonPerturbedNormal = normal;
         }`)
@@ -214,6 +250,8 @@ export function makeBoard(): Board {
           for (int k = 0; k < 3; k++) s = max(s, abs(dot(p, vec2(cos(0.5235988 + float(k) * 1.0471976), sin(0.5235988 + float(k) * 1.0471976)))));
           float line = 1.0 - smoothstep(0.008, 0.02 + fwidth(s), abs(s - ${(APOTHEM - 0.11).toFixed(3)}));
           em += tint(heat(0.36 + 0.3 * h)) * line * 0.6 * uFire * smoothstep(5.2, 4.7, length(p));
+          // faint residual heat glow along fresh marble friction tracks
+          em += tint(heat(0.28 + 0.38 * gTrack)) * gTrack * 0.16 * uFire * gInside;
           totalEmissiveRadiance += em * mix(1.0, gAo, 0.35);
         }`)
       // the mirror images of lamp and light panels would turn the plate grey as soon as somebody turns the board
@@ -261,6 +299,7 @@ export function makeBoard(): Board {
   group.add(sideMesh)
 
   let nextWave = 0
+  let nextTrack = 0
   return {
     group,
     fx,
@@ -268,6 +307,11 @@ export function makeBoard(): Board {
     pulse(x, z, strength) {
       waves[nextWave]!.set(x, z, shared.uTime.value, strength)
       nextWave = (nextWave + 1) % 4
+    },
+    track(x0, z0, x1, z1, strength) {
+      tracks[nextTrack]!.set(x0, z0, x1, z1)
+      trackMeta[nextTrack]!.set(shared.uTime.value, strength)
+      nextTrack = (nextTrack + 1) % MAX_TRACKS
     },
   }
 }

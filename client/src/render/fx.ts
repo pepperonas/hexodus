@@ -236,3 +236,90 @@ export class Rush {
     this.mesh.frustumCulled = false
   }
 }
+
+/**
+ * Lightweight volumetric light shafts: a subtle skylight beam descending from the cavern roof onto the altar plate,
+ * plus warm rising magma haze columns around the basalt shore. Soft Fresnel falloff guarantees zero hard cone edges.
+ */
+export class Volumetrics {
+  readonly group = new THREE.Group()
+  private readonly intensity = { value: 1 }
+
+  constructor() {
+    const shaftMat = (color: THREE.Color, opacity: number, rising: boolean, center: THREE.Vector3, minDist: number) =>
+      new THREE.ShaderMaterial({
+        transparent: true,
+        depthWrite: false,
+        side: THREE.FrontSide,
+        blending: THREE.AdditiveBlending,
+        uniforms: {
+          ...shared,
+          uColor: { value: color },
+          uOpacity: { value: opacity },
+          uIntensity: this.intensity,
+          uRising: { value: rising ? 1 : 0 },
+          uCenter: { value: center },
+          uMinDist: { value: minDist },
+        },
+        vertexShader: /* glsl */ `varying vec2 vUv; varying vec3 vN, vV; varying float vCamFade;
+          uniform vec3 uCenter; uniform float uMinDist, uRising;
+          void main() {
+            vUv = uv;
+            vec4 mv = modelViewMatrix * vec4(position, 1.0);
+            vN = normalize(normalMatrix * normal);
+            vV = normalize(-mv.xyz);
+            float distFade = smoothstep(uMinDist, uMinDist + 6.0, length(cameraPosition - uCenter));
+            float diveFade = uRising > 0.5 ? 1.0 : smoothstep(7.0, 11.0, cameraPosition.y);
+            vCamFade = distFade * diveFade * smoothstep(3.5, 10.0, -mv.z);
+            gl_Position = projectionMatrix * mv;
+          }`,
+        fragmentShader: /* glsl */ `uniform sampler2D uNoise; uniform float uTime, uFire, uOpacity, uIntensity, uRising;
+          uniform vec3 uColor; varying vec2 vUv; varying vec3 vN, vV; varying float vCamFade;
+          ${COLD}
+          void main() {
+            float fres = pow(max(0.0, abs(dot(normalize(vN), normalize(vV)))), 2.3);
+            float vFade = smoothstep(0.0, 0.28, vUv.y) * smoothstep(1.0, 0.18, vUv.y);
+            float dir = uRising > 0.5 ? -1.0 : 0.45;
+            vec2 nuv = vec2(vUv.x * 2.2, vUv.y * 1.4 + uTime * 0.018 * dir);
+            float n = texture2D(uNoise, nuv).r * 0.65 + texture2D(uNoise, nuv * 2.1 - uTime * 0.011).g * 0.35;
+            float fireScale = uRising > 0.5 ? min(uFire, 1.35) : mix(0.6, 1.0, min(uFire, 1.0));
+            float a = fres * vFade * vCamFade * (0.45 + 0.55 * n) * uOpacity * uIntensity * fireScale;
+            vec3 col = uRising > 0.5 ? tint(uColor) : uColor;
+            gl_FragColor = vec4(col * a, 1.0);
+            #include <tonemapping_fragment>
+            #include <colorspace_fragment>
+          }`,
+      })
+
+    // 1. Subtle cavern skylight beam angled along the key light (-14, 13, -8) -> board center
+    const skyPos = new THREE.Vector3(-5.8, 5.4, -3.3)
+    const skyGeo = new THREE.CylinderGeometry(2.6, 6.2, 20, 28, 1, true)
+    const skyBeam = new THREE.Mesh(skyGeo, shaftMat(new THREE.Color(0.55, 0.58, 0.72), 0.032, false, skyPos, 7.5))
+    skyBeam.position.copy(skyPos)
+    skyBeam.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), new THREE.Vector3(-14, 13, -8).normalize())
+    skyBeam.renderOrder = 4
+    this.group.add(skyBeam)
+
+    // 2. Four warm volcanic haze pillars rising gently from the lava lake around the shore
+    const pillarGeo = new THREE.CylinderGeometry(4.2, 2.4, 15, 22, 1, true)
+    const spots: readonly [number, number, number, number][] = [
+      [-12.5, -4.5, 9.5, 0.065],
+      [13.0, -4.8, 8.2, 0.06],
+      [10.8, -5.0, -11.2, 0.055],
+      [-9.5, -4.8, -12.6, 0.055],
+    ]
+    for (const [x, y, z, op] of spots) {
+      const pos = new THREE.Vector3(x, y, z)
+      const m = new THREE.Mesh(pillarGeo, shaftMat(new THREE.Color(1.0, 0.34, 0.07), op, true, pos, 6.0))
+      m.position.copy(pos)
+      m.rotation.y = x * 0.37 + z * 0.19
+      m.renderOrder = 4
+      this.group.add(m)
+    }
+  }
+
+  setStrength(k: number): void {
+    this.intensity.value = k
+    this.group.visible = k > 0.02
+  }
+}
