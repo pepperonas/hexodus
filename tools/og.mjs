@@ -1,5 +1,7 @@
-// Renders dist/og.jpg (1200 × 630, under 300 KB) from the built game: a marble goes over the edge. Messengers crop to the
-// centre square (x 285–915), so title and falling marble lie inside it. Runs after every build. Usage: node tools/og.mjs [out.jpg]
+// Renders dist/og.jpg (1200 × 630, under 300 KB) from the built game: "Schwarze Chronik" (falling pearl marble over
+// the obsidian rim with forged Pirata One subtitle and hexodus.celox.io basalt badge). Messengers crop to the centre
+// square (x 285–915), so title, subtitle, falling marble and badge lie inside it. Runs after every build.
+// Usage: node tools/og.mjs [out.jpg]
 import { existsSync, readFileSync, statSync, writeFileSync } from 'node:fs'
 import { createServer } from 'node:http'
 import { extname, join, normalize } from 'node:path'
@@ -22,8 +24,8 @@ try {
   await page.evaluate(async () => {
     const { stage, attract } = window.__hexodus
     attract.stop()
-    document.querySelectorAll('#panel, #hud, #boot, #toast').forEach((e) => (e.style.display = 'none'))
-    stage.setQuality('high')
+    document.querySelectorAll('#panel, #hud, #boot, #toast, #caption').forEach((e) => (e.style.display = 'none'))
+    stage.setQuality('ultra')
     stage.frozen = true
     // rows A–I from the near side; the pearl at E1 stands on the rim, three onyx marbles behind it
     const b = new Uint8Array(62)
@@ -34,31 +36,42 @@ try {
     stage.setBoard(b)
     const rig = stage.rig
     rig.menu = false
-    rig.inset = { top: 165, bottom: 40, left: 0, right: 0 }
-    rig.yaw = rig.tYaw = 1.02
-    rig.pitch = rig.tPitch = 0.5
-    rig.zoom = rig.tZoom = 0.86
-    for (let i = 0; i < 200; i++) stage.step(1 / 60)
+    rig.inset = { top: 175, bottom: 35, left: 0, right: 0 }
+    rig.yaw = rig.tYaw = 1.12
+    rig.pitch = rig.tPitch = 0.36
+    rig.zoom = rig.tZoom = 0.78
+    for (let i = 0; i < 240; i++) stage.step(1 / 60)
     const s = (r, c) => row[r] + c
     void stage.move({ own: [5, 6, 7].map((c) => ({ from: s(4, c), to: s(4, c + 1) })), pushed: [{ from: s(4, 8), to: 61 }], dir: 0, inline: true, captured: true })
     rig.focus(null)
-    for (let i = 0; i < 150; i++) {
+    for (let i = 0; i < 160; i++) {
       stage.step(1 / 60)
       const m = stage.marbles.find((x) => x.cell === 61)
-      if (m && m.mesh.position.y < -0.05) {
-        stage.abyss.burst(m.mesh.position.clone(), 60, 5.5, 0.9)
-        for (let k = 0; k < 14; k++) stage.step(1 / 60)
+      if (m && m.mesh.position.y < -0.35) {
+        stage.abyss.burst(m.mesh.position.clone(), 110, 6.8, 1.4)
+        stage.abyss.burst(m.mesh.position.clone().add({ x: -0.3, y: 0.2, z: 0 }), 45, 4.2, 0.8)
+        for (let k = 0; k < 12; k++) stage.step(1 / 60)
         break
       }
     }
     const css = new CSSStyleSheet()
-    css.replaceSync(`.og { position: fixed; left: 0; right: 0; top: 34px; text-align: center; z-index: 9 }
-      .og .mark { font-size: 124px } .og p + p { margin: 12px 0 0; font: 500 27px/1.2 Figtree; color: #f0e2d6; text-shadow: 0 2px 14px #000 }
-      .og::before { content: ''; position: fixed; inset: 0; z-index: -1; background: linear-gradient(180deg, rgba(8,5,5,.72), rgba(8,5,5,.25) 32%, transparent 48%) }`)
+    css.replaceSync(`
+      .og { position: fixed; left: 0; right: 0; top: 26px; text-align: center; z-index: 9 }
+      .og::before { content: ''; position: fixed; inset: 0; z-index: -1;
+        background: linear-gradient(180deg, rgba(7,4,3,0.84) 0%, rgba(7,4,3,0.36) 34%, transparent 56%, rgba(7,4,3,0.58) 100%); }
+      .og .mark { font-size: 118px; filter: drop-shadow(0 6px 24px rgba(0,0,0,0.95)); }
+      .og .pirata { margin: 6px 0 0; font: 400 44px/1.1 'Pirata One', Georgia, serif; letter-spacing: 0.04em; color: #fff4df;
+        -webkit-text-stroke: 1.5px rgba(14,4,1,0.94); paint-order: stroke fill;
+        text-shadow: 0 4px 0 #1c0501, 0 8px 24px #000, 0 0 24px rgba(255,102,24,0.85); }
+      .og-foot { position: fixed; left: 50%; bottom: 20px; transform: translateX(-50%); z-index: 9;
+        padding: 8px 20px; background: rgba(14,9,8,0.84); border: 1px solid rgba(255,184,113,0.34);
+        clip-path: polygon(10px 0, 100% 0, 100% calc(100% - 10px), calc(100% - 10px) 100%, 0 100%, 0 10px);
+        font: 700 15px/1 Oxanium; letter-spacing: 0.16em; text-transform: uppercase; color: #ffcf9e; }
+    `)
     document.adoptedStyleSheets = [css]
     const o = document.createElement('div')
     o.className = 'og'
-    o.innerHTML = '<p class="mark">Hex<i>odus</i></p><p>Schieb sechs Kugeln in den Abgrund.</p>'
+    o.innerHTML = '<p class="mark">Hex<i>odus</i></p><p class="pirata">Schieb sechs Kugeln in die Glut.</p><div class="og-foot">hexodus.celox.io</div>'
     document.body.append(o)
     await document.fonts.ready
     stage.draw()
