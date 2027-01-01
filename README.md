@@ -1,7 +1,15 @@
 # Hexodus
 
+[![Version](https://img.shields.io/badge/version-v0.4.1-ff7a2f?style=flat-square&labelColor=140e0d)](https://github.com/pepperonas/hexodus/releases)
+[![Live](https://img.shields.io/badge/live-hexodus.celox.io-ffb871?style=flat-square&labelColor=140e0d)](https://hexodus.celox.io)
+[![Lines of Code](https://img.shields.io/badge/LoC-10.5k-d96524?style=flat-square&labelColor=140e0d)](#entwickeln)
+[![Unit Tests](https://img.shields.io/badge/unit%20tests-60%20passing-2f6b45?style=flat-square&labelColor=140e0d)](#entwickeln)
+[![E2E Tests](https://img.shields.io/badge/e2e-17%20browser%20flows-2f6b45?style=flat-square&labelColor=140e0d)](#entwickeln)
+[![Stack](https://img.shields.io/badge/stack-Three.js%20%C2%B7%20TypeScript%20%C2%B7%20Node-4a3832?style=flat-square&labelColor=140e0d)](#entwickeln)
+[![PWA](https://img.shields.io/badge/PWA-offline%20ready-6a4b3e?style=flat-square&labelColor=140e0d)](https://hexodus.celox.io)
+
 Kugel-Duell auf einem sechseckigen Obsidianbrett über einem Lava-Abgrund. Wer zuerst sechs gegnerische Kugeln vom Brett schiebt, gewinnt.
-**Live: https://hexodus.celox.io** · v0.4.0 (SemVer 2.0.0) · Three.js, TypeScript, Node.
+**Live: https://hexodus.celox.io** · v0.4.1 (SemVer 2.0.0) · Three.js, TypeScript, Node.
 
 ![Hexodus](docs/hexodus.jpg)
 
@@ -92,7 +100,7 @@ npm install
 npm run dev                          # Seite auf http://localhost:5173
 npm run build && npm run server      # Seite und Server auf http://127.0.0.1:4289
 npm test && npm run typecheck
-npm run build && npm run build:server && npm run e2e   # sechzehn Abläufe im echten Browser
+npm run build && npm run build:server && npm run e2e   # siebzehn Abläufe im echten Browser
 npm run icons                        # Icons neu zeichnen
 deploy/deploy.sh                     # ausrollen (nur sauberer main == origin/main)
 ```

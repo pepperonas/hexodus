@@ -271,11 +271,10 @@ export class Sound implements StageSound {
     this.hiss(240, 0.6, 0.34, 1.7, { type: 'lowpass', to: 900, attack: 0.4, pan: x, wet: 0.65 })
     this.hiss(3200, 0.6, 0.06, 1.8, { attack: 0.5, at: 0.3, pan: x, wet: 0.6 })
   }
-  /** A lava pocket vents in the melt: crisp crust crackle and hot hiss (never a hollow synth bloop). */
+  /** A lava pocket vents in the melt: soft, slow low-frequency swell without any sharp click or slap. */
   blurp(k: number, x: number): void {
     if (!this.ctx) return
-    this.hiss(1400 + Math.random() * 1600, 2.4, 0.018 + 0.045 * k, 0.022 + 0.025 * k, { pan: x, wet: 0.35 })
-    this.hiss(780 + Math.random() * 480, 1.3, 0.015 + 0.045 * k, 0.24 + k * 0.35, { to: 260, attack: 0.025, pan: x, wet: 0.55 })
+    this.hiss(340 + Math.random() * 140, 0.9, 0.008 + 0.02 * k, 0.28 + k * 0.32, { type: 'lowpass', to: 140, attack: 0.08, pan: x, wet: 0.5 })
   }
   finale(win: boolean | null): void {
     if (!this.ctx) return
@@ -501,7 +500,7 @@ export class Sound implements StageSound {
     return job
   }
 
-  /** The hum of the abyss and, at random, the crackle of the crust. */
+  /** The hum and warm continuous volcanic hiss of the abyss (smooth airflow, zero clicking/clapping bursts). */
   private ambience(): void {
     const c = this.ctx!
     const bed = c.createGain()
@@ -530,10 +529,5 @@ export class Sound implements StageSound {
       o.connect(g).connect(bed)
       o.start()
     }
-    const crackle = () => {
-      if (!document.hidden && c.state === 'running') this.hiss(1800 + Math.random() * 3000, 3, 0.012 + Math.random() * 0.022, 0.03 + Math.random() * 0.05, { pan: Math.random() * 2 - 1, wet: 0.8 })
-      setTimeout(crackle, 180 + Math.random() * 1500)
-    }
-    crackle()
   }
 }

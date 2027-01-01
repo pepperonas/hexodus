@@ -5,4 +5,4 @@
 export const BUILD: string = typeof __BUILD__ === 'string' ? __BUILD__ : 'dev'
 
 /** Release version in SemVer 2.0.0 (`package.json`, baked in via Vite `__VERSION__`). */
-export const VERSION: string = typeof __VERSION__ === 'string' ? __VERSION__ : '0.4.0'
+export const VERSION: string = typeof __VERSION__ === 'string' ? __VERSION__ : '0.4.1'
