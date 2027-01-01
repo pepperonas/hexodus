@@ -25,6 +25,11 @@ const PATHS: Record<string, string> = {
   play: 'M8 5.5v13l10.5-6.5z',
   next: 'M9 5l7 7-7 7',
   menu: 'M5 7h14M5 12h14M5 17h14',
+  heart: 'M12 20s-7.5-4.8-9.2-9C1.6 7.9 3.7 5 6.8 5c1.9 0 3.4 1 5.2 2.8C13.8 6 15.3 5 17.2 5c3.1 0 5.2 2.9 4 6-1.7 4.2-9.2 9-9.2 9z',
+  star: 'M12 3.2l2.6 5.4 6 .9-4.3 4.2 1 6-5.3-2.8-5.3 2.8 1-6-4.3-4.2 6-.9z',
+  globe: 'M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18zM3.6 9h16.8M3.6 15h16.8M12 3a13.5 13.5 0 0 1 0 18M12 3a13.5 13.5 0 0 0 0 18',
+  code: 'M8.5 7 3.5 12l5 5M15.5 7l5 5-5 5M13.5 5.5l-3 13',
+  insta: 'M7 3h10a4 4 0 0 1 4 4v10a4 4 0 0 1-4 4H7a4 4 0 0 1-4-4V7a4 4 0 0 1 4-4zM12 8.2a3.8 3.8 0 1 0 0 7.6 3.8 3.8 0 0 0 0-7.6zM17.3 6.7h.01',
 }
 export function icon(name: keyof typeof PATHS): SVGSVGElement {
   const s = document.createElementNS('http://www.w3.org/2000/svg', 'svg')

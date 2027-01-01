@@ -159,7 +159,7 @@ function home(): void {
       h('p', { class: 'mark' }, 'Hex', h('i', {}, 'odus')),
       h('p', { class: 'lead' }, t('tagline')),
       h('div', { class: 'stack' }, ...choices),
-      h('div', { class: 'links' }, link('settings', () => show(settings)), installEvent && link('install', install), h('a', { class: 'link', href: './impressum.html' }, t('imprint')), h('a', { class: 'link', href: './datenschutz.html' }, t('privacy'))),
+      h('div', { class: 'links' }, link('settings', () => show(settings)), link('about', () => show(aboutMenu)), installEvent && link('install', install), h('a', { class: 'link', href: './impressum.html' }, t('imprint')), h('a', { class: 'link', href: './datenschutz.html' }, t('privacy'))),
     )
     panel.append(h('span', { class: 'ver', 'aria-label': `Version ${VERSION}` }, `v${VERSION}`))
   })
@@ -230,6 +230,48 @@ function settings(): void {
       settings()
     }),
     h('div', { class: 'links' }, link('back', home)),
+  )
+}
+
+const ABOUT_URLS = {
+  site: 'https://celox.io',
+  github: 'https://github.com/pepperonas',
+  repo: 'https://github.com/pepperonas/hexodus',
+  insta: 'https://www.instagram.com/pepperonas.dev/',
+  donate: 'https://www.paypal.com/donate/?business=martin.pfeffer%40celox.io&item_name=Hexodus&currency_code=EUR',
+  review: 'https://g.page/r/CXgdRV3QysvxEBM/review',
+} as const
+
+function aboutMenu(): void {
+  const ext = (href: string, ic: Parameters<typeof icon>[0], label: Key, sub: string) =>
+    h('a', { class: 'about-tile', href, target: '_blank', rel: 'noopener noreferrer', onclick: () => sound.tap() },
+      icon(ic),
+      h('span', {}, h('b', {}, t(label)), h('small', {}, sub)),
+    )
+  sheet(
+    h('h1', {}, t('about')),
+    h('p', {}, t('aboutLead')),
+    h('dl', { class: 'about-facts' },
+      h('dt', {}, t('aboutVersion')),
+      h('dd', {}, h('code', {}, `v${VERSION}`)),
+      h('dt', {}, t('aboutBy')),
+      h('dd', {}, 'Martin Pfeffer · ', h('a', { href: ABOUT_URLS.site, target: '_blank', rel: 'noopener noreferrer' }, 'celox.io')),
+      h('dt', {}, t('aboutTech')),
+      h('dd', {}, t('aboutTechVal')),
+    ),
+    h('p', { class: 'about-sub' }, t('aboutSupport')),
+    h('div', { class: 'stack' },
+      h('a', { class: 'btn hot', href: ABOUT_URLS.donate, target: '_blank', rel: 'noopener noreferrer', onclick: () => sound.tap() }, icon('heart'), t('aboutDonate')),
+      h('a', { class: 'btn', href: ABOUT_URLS.review, target: '_blank', rel: 'noopener noreferrer', onclick: () => sound.tap() }, icon('star'), t('aboutReview')),
+    ),
+    h('div', { class: 'about-grid' },
+      ext(ABOUT_URLS.site, 'globe', 'aboutSite', 'celox.io'),
+      ext(ABOUT_URLS.github, 'code', 'aboutGithub', '@pepperonas'),
+      ext(ABOUT_URLS.insta, 'insta', 'aboutInsta', '@pepperonas.dev'),
+      ext(ABOUT_URLS.repo, 'link', 'aboutRepo', 'pepperonas/hexodus'),
+    ),
+    h('p', { class: 'about-credits' }, t('aboutCredits')),
+    h('div', { class: 'links' }, link('back', home), h('a', { class: 'link', href: './impressum.html' }, t('imprint')), h('a', { class: 'link', href: './datenschutz.html' }, t('privacy'))),
   )
 }
 
