@@ -10,17 +10,16 @@ const GLUE = new Set([
   'mehr', 'bis', 'als', 'hier', 'da', 'es', 'sie', 'er', 'ihn', 'ihm', 'ihr', 'sich', 'man',
 ])
 
-const SLOTS = [
-  { x: 27, y: 24, tilt: -6.5 },
-  { x: 73, y: 26, tilt: 5.8 },
-  { x: 25, y: 74, tilt: 4.5 },
-  { x: 75, y: 72, tilt: -5.5 },
-  { x: 50, y: 20, tilt: -2.2 },
-  { x: 23, y: 49, tilt: -6.8 },
-  { x: 77, y: 48, tilt: 6.2 },
-  { x: 50, y: 79, tilt: 2.8 },
-  { x: 35, y: 36, tilt: -4.0 },
-  { x: 65, y: 63, tilt: 4.0 },
+/** Flank positions around the central falling marble so the dive & splash stay unobstructed; climax lands dead center. */
+const FLANK_SLOTS = [
+  { x: 24, y: 22, tilt: -5.5 },
+  { x: 76, y: 23, tilt: 5.0 },
+  { x: 23, y: 76, tilt: 4.0 },
+  { x: 77, y: 75, tilt: -4.8 },
+  { x: 50, y: 18, tilt: -1.8 },
+  { x: 21, y: 48, tilt: -5.8 },
+  { x: 79, y: 49, tilt: 5.4 },
+  { x: 50, y: 81, tilt: 2.2 },
 ] as const
 
 interface Beat {
@@ -101,32 +100,32 @@ function pauseAfter(w: string): number {
 }
 
 function pickPositions(count: number, narrow: boolean): { x: number; y: number; tilt: number }[] {
-  const minX = narrow ? 30 : 20
-  const maxX = narrow ? 70 : 80
+  const minX = narrow ? 32 : 20
+  const maxX = narrow ? 68 : 80
   const clampX = (v: number) => Math.max(minX, Math.min(maxX, v))
   if (count === 1) return [{ x: 50, y: 50, tilt: 0 }]
   if (count === 2) {
     return [
-      { x: clampX(33), y: 32, tilt: -5.5 },
-      { x: clampX(62), y: 60, tilt: 4.0 },
+      { x: clampX(30), y: 27, tilt: -4.8 },
+      { x: 50, y: 60, tilt: 2.2 },
     ]
   }
   if (count === 3) {
     return [
-      { x: clampX(28), y: 26, tilt: -6.5 },
-      { x: clampX(72), y: 33, tilt: 5.5 },
-      { x: 50, y: 60, tilt: -2.0 },
+      { x: clampX(26), y: 24, tilt: -5.5 },
+      { x: clampX(74), y: 29, tilt: 4.8 },
+      { x: 50, y: 62, tilt: -1.6 },
     ]
   }
   if (count === 4) {
     return [
-      { x: clampX(27), y: 24, tilt: -6.5 },
-      { x: clampX(73), y: 29, tilt: 5.5 },
-      { x: clampX(29), y: 74, tilt: 4.5 },
-      { x: 52, y: 52, tilt: -2.2 },
+      { x: clampX(25), y: 22, tilt: -5.5 },
+      { x: clampX(75), y: 26, tilt: 4.8 },
+      { x: clampX(27), y: 76, tilt: 3.8 },
+      { x: 50, y: 55, tilt: -1.8 },
     ]
   }
-  const pool = [...SLOTS]
+  const pool = [...FLANK_SLOTS]
   for (let i = pool.length - 1; i > 0; i--) {
     const j = Math.floor(Math.random() * (i + 1))
     const tmp = pool[i]!
@@ -137,17 +136,20 @@ function pickPositions(count: number, narrow: boolean): { x: number; y: number; 
   for (let i = 0; i < count - 1; i++) {
     const s = pool[i % pool.length]!
     out.push({
-      x: clampX(s.x + (Math.random() - 0.5) * 6),
-      y: Math.max(20, Math.min(80, s.y + (Math.random() - 0.5) * 6)),
-      tilt: s.tilt + (Math.random() - 0.5) * 2.4,
+      x: clampX(s.x + (Math.random() - 0.5) * 5),
+      y: Math.max(18, Math.min(82, s.y + (Math.random() - 0.5) * 5)),
+      tilt: s.tilt + (Math.random() - 0.5) * 2.0,
     })
   }
-  out.push({ x: 50, y: 52, tilt: (Math.random() - 0.5) * 3.6 })
+  out.push({ x: 50, y: 56, tilt: (Math.random() - 0.5) * 3.0 })
   return out
 }
 
 const STYLES = ['cap-sanctuary', 'cap-runes', 'cap-chronik', 'cap-inschrift'] as const
 type CapStyle = (typeof STYLES)[number]
+
+/** Maximum simultaneously visible beats before older ones burn away cleanly (keeps long quotes uncluttered). */
+const MAX_VISIBLE = 4
 
 /**
  * Expressive BAM! BAM! BAM! kinetic typography synchronized to the diabolical voice lines,
@@ -233,9 +235,9 @@ export class Caption {
     this.resizeFx()
     const narrow = innerWidth < 680
     const beats = buildBeats(ev.text)
-    const lead = 0.34
-    const tail = 1.42
-    const speechSpan = Math.max(1.0, ev.duration - lead - tail)
+    const lead = 0.32
+    const tail = 1.38
+    const speechSpan = Math.max(0.95, ev.duration - lead - tail)
     const weights = beats.map((w) => wordWeight(w) + pauseAfter(w))
     const sum = weights.reduce((a, b) => a + b, 0)
     const positions = pickPositions(beats.length, narrow)
@@ -250,6 +252,7 @@ export class Caption {
       return { word, at, accent, isLast, x: pos.x, y: pos.y, tilt: pos.tilt }
     })
 
+    const slots: HTMLSpanElement[] = []
     const spans: HTMLSpanElement[] = sched.map((s, idx) => {
       const slot = document.createElement('span')
       slot.className = 'cap-slot'
@@ -260,15 +263,40 @@ export class Caption {
       const sp = document.createElement('span')
       sp.className = `cap-w${s.accent ? ' accent' : ''}`
       sp.textContent = s.word
-      sp.style.setProperty('--rot', `${((idx % 2 ? 1 : -1) * (4 + (idx % 3) * 3)).toFixed(1)}deg`)
+      sp.style.setProperty('--rot', `${((idx % 2 ? 1 : -1) * (3.5 + (idx % 3) * 2.5)).toFixed(1)}deg`)
       slot.appendChild(sp)
       this.field.appendChild(slot)
+      slots.push(slot)
       return sp
     })
 
+    // Clamp every slot inside the safe viewport margins so long German words never clip on narrow screens
+    const fieldRect = this.field.getBoundingClientRect()
+    const padX = Math.max(16, fieldRect.width * 0.04)
+    const padY = Math.max(16, fieldRect.height * 0.05)
+    for (let i = 0; i < slots.length; i++) {
+      const slot = slots[i]!
+      const r = slot.getBoundingClientRect()
+      let shiftX = 0
+      let shiftY = 0
+      if (r.left < fieldRect.left + padX) shiftX = fieldRect.left + padX - r.left
+      else if (r.right > fieldRect.right - padX) shiftX = fieldRect.right - padX - r.right
+      if (r.top < fieldRect.top + padY) shiftY = fieldRect.top + padY - r.top
+      else if (r.bottom > fieldRect.bottom - padY) shiftY = fieldRect.bottom - padY - r.bottom
+      if (shiftX !== 0 || shiftY !== 0) {
+        const s = sched[i]!
+        const nx = s.x + (shiftX / Math.max(1, fieldRect.width)) * 100
+        const ny = s.y + (shiftY / Math.max(1, fieldRect.height)) * 100
+        s.x = nx
+        s.y = ny
+        slot.style.setProperty('--x', `${nx.toFixed(1)}%`)
+        slot.style.setProperty('--y', `${ny.toFixed(1)}%`)
+      }
+    }
+
     const t0 = performance.now()
     let revealed = 0
-    const exitAt = Math.max(sched[sched.length - 1]!.at + 1.35, ev.delay + ev.duration - 0.5)
+    const exitAt = Math.max(sched[sched.length - 1]!.at + 1.15, ev.delay + ev.duration - 0.65)
 
     const tick = () => {
       if (gen !== this.gen) return
@@ -279,7 +307,8 @@ export class Caption {
         const s = sched[idx]!
         for (let j = 0; j < idx; j++) {
           spans[j]!.classList.remove('now')
-          spans[j]!.classList.add('older')
+          if (idx - j >= MAX_VISIBLE) slots[j]!.classList.add('vanish')
+          else spans[j]!.classList.add('older')
         }
         sp.classList.add('in', 'now')
 
@@ -343,18 +372,18 @@ export class Caption {
 
   private spawnBurst(x: number, y: number, pearl: boolean, big: boolean): void {
     if (!this.ctx2d) return
-    this.rings.push({ x, y, r: 8, maxR: big ? 185 : 100, age: 0, life: big ? 0.52 : 0.36, pearl, big })
-    const count = big ? 32 : 14
+    this.rings.push({ x, y, r: 8, maxR: big ? 175 : 95, age: 0, life: big ? 0.5 : 0.34, pearl, big })
+    const count = big ? 28 : 12
     for (let i = 0; i < count; i++) {
       const a = Math.random() * Math.PI * 2
-      const spd = (big ? 120 : 70) + Math.random() * (big ? 280 : 155)
+      const spd = (big ? 115 : 68) + Math.random() * (big ? 260 : 145)
       this.sparks.push({
-        x: x + (Math.random() - 0.5) * 42,
-        y: y + (Math.random() - 0.5) * 18,
+        x: x + (Math.random() - 0.5) * 40,
+        y: y + (Math.random() - 0.5) * 16,
         vx: Math.cos(a) * spd,
-        vy: Math.sin(a) * spd - (big ? 70 : 32),
-        size: (big ? 2.4 : 1.6) + Math.random() * (big ? 4.0 : 2.4),
-        life: 0.52 + Math.random() * 0.78,
+        vy: Math.sin(a) * spd - (big ? 65 : 30),
+        size: (big ? 2.3 : 1.5) + Math.random() * (big ? 3.8 : 2.3),
+        life: 0.5 + Math.random() * 0.72,
         age: 0,
         pearl,
       })
@@ -382,9 +411,9 @@ export class Caption {
       }
       const u = rg.age / rg.life
       const rad = rg.r + (rg.maxR - rg.r) * (1 - (1 - u) ** 3)
-      ctx.globalAlpha = (1 - u) * (rg.big ? 0.68 : 0.44)
+      ctx.globalAlpha = (1 - u) * (rg.big ? 0.65 : 0.4)
       ctx.strokeStyle = rg.pearl ? '#ffe8cf' : '#ff8c38'
-      ctx.lineWidth = (rg.big ? 4.2 : 2.2) * (1 - u) + 0.5
+      ctx.lineWidth = (rg.big ? 4.0 : 2.1) * (1 - u) + 0.5
       ctx.beginPath()
       ctx.arc(rg.x, rg.y, rad, 0, Math.PI * 2)
       ctx.stroke()
@@ -414,7 +443,7 @@ export class Caption {
         g.addColorStop(1, 'rgba(200,30,5,0)')
       }
       ctx.fillStyle = g
-      ctx.beginPath()
+      ctx.beginPath();
       ctx.arc(p.x, p.y, p.size * 2.4, 0, Math.PI * 2)
       ctx.fill()
     }

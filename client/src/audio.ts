@@ -354,16 +354,24 @@ export class Sound implements StageSound {
       /* already stopped */
     }
   }
-  /** Plays a diabolical German saying when a marble plunges off the board (Onyx -> male, Pearl -> female). */
-  taunt(fallen: Color): void {
-    if (!this.ctx || !this.voice || this.muted) return
+  /** Plays a diabolical German saying when a marble plunges off the board (Onyx -> male, Pearl -> female). Returns spoken seconds. */
+  taunt(fallen: Color): number {
+    if (!this.ctx || !this.voice || this.muted) return 0
     const gender = voiceForFallen(fallen)
     const id = this.deck.draw()
     this.stopVoice()
     const gen = this.speechGen
     const text = DROP_TEXTS[id - 1]
-    void this.loadAudio(voiceUrl(gender, id)).then((buf) => this.playVoice(buf, gen, 0.22, true, text ? { text, gender, kind: 'drop' } : undefined))
+    const url = voiceUrl(gender, id)
+    const cached = this.cache.get(url)
+    const spoken = cached
+      ? Math.max(1.7, cached.duration - 1.15)
+      : text
+        ? Math.max(1.8, Math.min(5.6, 0.9 + text.length * 0.068))
+        : 2.6
+    void this.loadAudio(url).then((buf) => this.playVoice(buf, gen, 0.08, true, text ? { text, gender, kind: 'drop' } : undefined))
     this.primeVoice()
+    return spoken
   }
   /** Plays a victory verdict naming Onyx or Pearl when a match ends with a winner. */
   victory(winner: Color | null): void {
