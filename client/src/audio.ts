@@ -196,58 +196,88 @@ export class Sound implements StageSound {
     s.stop(t + decay + (o.attack ?? 0) + 0.05)
   }
 
+  /** Physical modal ping driven by a micro-impulse: authentic stone resonance without synth-oscillator hum. */
+  private modalPing(freq: number, q: number, peak: number, at = 0, pan = 0, wet = 0.12): void {
+    const c = this.ctx!
+    const s = c.createBufferSource()
+    s.buffer = this.noise
+    const f = c.createBiquadFilter()
+    f.type = 'bandpass'
+    f.frequency.value = freq
+    f.Q.value = q
+    const g = c.createGain()
+    const t = c.currentTime + at
+    g.gain.setValueAtTime(peak, t)
+    g.gain.exponentialRampToValueAtTime(0.0001, t + 0.0018)
+    s.connect(g).connect(f)
+    this.send(f, pan, wet)
+    s.start(t, Math.random() * 1.5)
+    s.stop(t + 0.25)
+  }
+
   hit(k: number, x: number): void {
     if (!this.ctx) return
-    // stone on stone: a few inharmonic modes and a short click
-    const f = (1500 + Math.random() * 260) * (k > 0.6 ? 0.82 : 1.1)
-    for (const [m, a, d] of [[1, 0.24, 0.075], [1.83, 0.13, 0.05], [2.71, 0.09, 0.035], [0.41, 0.2, 0.06]] as const) this.tone(f * m, a * k, d, { pan: x, wet: 0.3 })
-    this.hiss(3800, 0.8, 0.3 * k, 0.018, { pan: x })
-    if (k > 0.6) this.tone(120, 0.34 * k, 0.16, { to: 62, pan: x })
+    // Polished obsidian & marble on solid basalt: razor-short contact crack + impulse-excited stone modes
+    const b = (3100 + Math.random() * 420) * (k > 0.6 ? 0.92 : 1.06)
+    this.hiss(7500, 0.7, 0.52 * k, 0.005, { type: 'highpass', pan: x, wet: 0.08 })
+    this.modalPing(b, 32, 2.1 * k, 0, x, 0.12)
+    this.modalPing(b * 1.58, 36, 1.35 * k, 0, x, 0.1)
+    this.modalPing(b * 2.34, 40, 0.9 * k, 0, x, 0.08)
+    this.hiss(280, 1.6, 0.4 * k, 0.032, { to: 140, pan: x, wet: 0.1 })
+    if (k > 0.6) {
+      this.modalPing(b * 1.07, 30, 1.2 * k, 0.022, x + 0.1, 0.12)
+      this.hiss(6200, 1.0, 0.26 * k, 0.006, { at: 0.022, pan: x, wet: 0.08 })
+    }
   }
   roll(x: number): void {
-    if (this.ctx) this.hiss(420, 0.9, 0.11, 0.34, { to: 260, attack: 0.05, pan: x })
+    if (!this.ctx) return
+    this.hiss(680, 1.1, 0.085, 0.28, { to: 420, attack: 0.04, pan: x, wet: 0.12 })
+    this.hiss(2600, 1.8, 0.028, 0.22, { to: 1800, attack: 0.05, pan: x, wet: 0.08 })
   }
   select(): void {
-    if (this.ctx) this.tone(620, 0.06, 0.07, { type: 'triangle', to: 780, wet: 0.4 })
+    if (!this.ctx) return
+    const b = 3400 + Math.random() * 350
+    this.modalPing(b, 26, 1.25, 0, 0, 0.07)
+    this.modalPing(b * 1.62, 30, 0.78, 0, 0, 0.07)
+    this.hiss(6200, 1.4, 0.16, 0.006, { wet: 0.05 })
   }
   tap(): void {
-    if (this.ctx) this.tone(300, 0.07, 0.05, { type: 'triangle', wet: 0.3 })
+    if (!this.ctx) return
+    this.modalPing(2600, 18, 0.85, 0, 0, 0.04)
+    this.hiss(4200, 1.2, 0.13, 0.007, { wet: 0.04 })
   }
   /** Stone creeps over the edge, heard in slow motion: a deep, dragging grind for so many seconds. */
   tip(s: number, x: number): void {
     if (!this.ctx) return
-    this.hiss(170, 2.2, 0.2, s * 0.35, { to: 95, attack: s * 0.65, pan: x, wet: 0.5 })
-    this.tone(58, 0.2, s * 0.4, { to: 41, attack: s * 0.6, pan: x, wet: 0.6 })
+    this.hiss(210, 1.8, 0.2, s * 0.35, { to: 105, attack: s * 0.65, pan: x, wet: 0.4 })
+    this.hiss(1350, 2.4, 0.05, s * 0.3, { to: 720, attack: s * 0.6, pan: x, wet: 0.25 })
   }
   /** The air it falls through for so many seconds: it grows louder and higher, as the ball gets faster. */
   drop(s = 2): void {
     if (!this.ctx) return
-    this.hiss(190, 0.8, 0.17, 0.12, { attack: s, wet: 0.7 })
-    this.hiss(520, 1.4, 0.075, 0.1, { attack: s, wet: 0.8 })
-    this.tone(196, 0.16, s, { to: 52, attack: 0.08, wet: 0.9 })
+    this.hiss(210, 0.8, 0.18, 0.12, { attack: s, wet: 0.6 })
+    this.hiss(560, 1.4, 0.08, 0.1, { attack: s, wet: 0.65 })
   }
   splash(): void {
     if (!this.ctx) return
-    this.tone(68, 0.95, 1.5, { to: 22, wet: 0.75 })
-    // the crust cracks first
-    for (let i = 0; i < 8; i++) this.hiss(850 + Math.random() * 2500, 2.4, 0.2, 0.03 + Math.random() * 0.055, { at: i * 0.028 + Math.random() * 0.025, wet: 0.65 })
-    this.tone(36, 0.62, 2.6, { to: 20, attack: 0.04, wet: 0.95 })
-    this.hiss(1650, 0.4, 0.48, 1.85, { type: 'lowpass', to: 120, attack: 0.01, wet: 0.75 })
-    this.hiss(5400, 0.7, 0.095, 2.5, { attack: 0.1, wet: 0.65 })
+    // Tight volcanic impact thud + sharp crust fractures + molten plunge roar + hot sizzle
+    this.hiss(160, 0.9, 0.68, 0.3, { type: 'lowpass', to: 52, attack: 0.003, wet: 0.48 })
+    for (let i = 0; i < 9; i++) this.hiss(1200 + Math.random() * 3400, 2.6, 0.22, 0.022 + Math.random() * 0.04, { at: i * 0.024 + Math.random() * 0.015, wet: 0.42 })
+    this.hiss(2400, 0.45, 0.48, 1.4, { type: 'lowpass', to: 160, attack: 0.01, wet: 0.55 })
+    this.hiss(6200, 0.6, 0.14, 2.0, { attack: 0.06, wet: 0.5 })
   }
   /** The lake throws a fountain: a rumble that swells, then roars and patters down. */
   erupt(x: number): void {
     if (!this.ctx) return
-    this.tone(34, 0.5, 1.6, { to: 27, attack: 0.35, pan: x, wet: 0.8 })
-    this.hiss(240, 0.6, 0.34, 1.7, { type: 'lowpass', to: 900, attack: 0.4, pan: x, wet: 0.7 })
-    this.hiss(3200, 0.6, 0.05, 1.8, { attack: 0.5, at: 0.3, pan: x, wet: 0.7 })
+    this.hiss(110, 0.7, 0.38, 1.5, { type: 'lowpass', to: 65, attack: 0.35, pan: x, wet: 0.65 })
+    this.hiss(240, 0.6, 0.34, 1.7, { type: 'lowpass', to: 900, attack: 0.4, pan: x, wet: 0.65 })
+    this.hiss(3200, 0.6, 0.06, 1.8, { attack: 0.5, at: 0.3, pan: x, wet: 0.6 })
   }
-  /** A bubble bursts in the melt: a wet, falling gulp. */
+  /** A lava pocket vents in the melt: crisp crust crackle and hot hiss (never a hollow synth bloop). */
   blurp(k: number, x: number): void {
     if (!this.ctx) return
-    const f = 150 - k * 70 + Math.random() * 40
-    this.tone(f, 0.05 + 0.2 * k, 0.16 + 0.16 * k, { to: f * 0.42, attack: 0.02, pan: x, wet: 0.9 })
-    this.hiss(700 + Math.random() * 500, 1.2, 0.02 + 0.06 * k, 0.3 + k * 0.4, { to: 240, attack: 0.03, pan: x, wet: 0.8 })
+    this.hiss(1400 + Math.random() * 1600, 2.4, 0.018 + 0.045 * k, 0.022 + 0.025 * k, { pan: x, wet: 0.35 })
+    this.hiss(780 + Math.random() * 480, 1.3, 0.015 + 0.045 * k, 0.24 + k * 0.35, { to: 260, attack: 0.025, pan: x, wet: 0.55 })
   }
   finale(win: boolean | null): void {
     if (!this.ctx) return

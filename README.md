@@ -1,7 +1,7 @@
 # Hexodus
 
 Kugel-Duell auf einem sechseckigen Obsidianbrett über einem Lava-Abgrund. Wer zuerst sechs gegnerische Kugeln vom Brett schiebt, gewinnt.
-**Live: https://hexodus.celox.io** · v0.2.0 (SemVer 2.0.0) · Three.js, TypeScript, Node.
+**Live: https://hexodus.celox.io** · v0.3.0 (SemVer 2.0.0) · Three.js, TypeScript, Node.
 
 ![Hexodus](docs/hexodus.jpg)
 
