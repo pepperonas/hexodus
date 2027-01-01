@@ -27,6 +27,7 @@ Abalone-style marble game (never use that trademark in the UI, meta tags or imag
 - `AFTER_COLUMNS` in `ground.ts` is the state of the random numbers after the columns; change the columns and the test tells the new value.
 - The build writes `.br` copies of scripts and styles; the server sends them, nginx leaves them alone.
 - Client and server must come from the same tree (`tools/build-id.ts`); a page of another build is told to reload.
+- Versioning: SemVer 2.0.0 (`package.json` + `package-lock.json`, starting at `0.1.0`), baked into the client as `__VERSION__` (`VERSION` in `client/src/net/version.ts`) and shown subtly bottom-right on the home screen (`.ver`). Keep `package.json` and `package-lock.json` in sync (tested in `tests/start.test.ts`).
 - CSP: `style-src 'self'`, no inline styles in HTML; set styles through the CSSOM. `server/csp.ts` and `deploy/hexodus.celox.io.conf` carry the same string (tested).
 - Changing search weights or levels: re-measure with `npm run arena`. The current centre values beat a steeper set with 78 %; still flatter ones came out even (48 %); `threat: 180` lost 40 of 40.
 - `Searcher.unmake` counts the column from `make`'s result; searching for its end is wrong when another own marble stands right behind (that bug hung the search once). `selfCheck` guards it.

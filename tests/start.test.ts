@@ -1,4 +1,5 @@
 import { createHash } from 'node:crypto'
+import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
 import { AFTER_COLUMNS, Ground, makeGround, Rng, SEED } from '../client/src/render/ground.ts'
 import { bootScreen } from '../tools/boot-screen.ts'
@@ -26,5 +27,15 @@ describe('loading screen', () => {
     expect(s).toContain('role="progressbar"')
     expect(s).not.toMatch(/style=|<script|<style|NaN|undefined/)
     expect(s.length).toBeLessThan(9000)
+  })
+})
+describe('version', () => {
+  const SEMVER = /^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)(?:-[0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*)?(?:\+[0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*)?$/
+  it('follows SemVer 2.0.0 and stays in sync between package.json and package-lock.json', () => {
+    const pkg = JSON.parse(readFileSync('package.json', 'utf8')) as { version: string }
+    const lock = JSON.parse(readFileSync('package-lock.json', 'utf8')) as { version: string; packages: { '': { version: string } } }
+    expect(pkg.version).toMatch(SEMVER)
+    expect(lock.version).toBe(pkg.version)
+    expect(lock.packages[''].version).toBe(pkg.version)
   })
 })

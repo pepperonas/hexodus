@@ -10,7 +10,7 @@ import { lessons } from './guide.ts'
 import { getLang, setLang, t, type Key, type Lang } from './i18n.ts'
 import { Match, type MatchEvents, type Mode } from './match.ts'
 import { Connection, ROOM_KEY } from './net/connection.ts'
-import { BUILD } from './net/version.ts'
+import { BUILD, VERSION } from './net/version.ts'
 import type { QualitySetting } from './render/quality.ts'
 import { Stage } from './render/stage.ts'
 import { keepGame, load, save, savedGame } from './store.ts'
@@ -145,6 +145,7 @@ function home(): void {
       h('div', { class: 'stack' }, ...choices),
       h('div', { class: 'links' }, link('settings', () => show(settings)), installEvent && link('install', install), h('a', { class: 'link', href: './impressum.html' }, t('imprint')), h('a', { class: 'link', href: './datenschutz.html' }, t('privacy'))),
     )
+    panel.append(h('span', { class: 'ver', 'aria-label': `Version ${VERSION}` }, `v${VERSION}`))
   })
 }
 
