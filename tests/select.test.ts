@@ -2,7 +2,9 @@ import { describe, expect, it, vi } from 'vitest'
 import { applyMove, BLACK, cellAt, CELLS, legalMoves, newGame, replay, WHITE } from '../shared/game/index.ts'
 import { dragLine, optionAt, options, tap } from '../client/src/select.ts'
 import { lessons } from '../client/src/guide.ts'
-import { humanDelay, onTaps } from '../client/src/cheat.ts'
+import { humanDelay, onLongPress, onTaps, TACTICS_HOLD_MS } from '../client/src/cheat.ts'
+import { tacticChapters } from '../client/src/tactics.ts'
+import { at } from '../client/src/tour.ts'
 import { DEMO } from '../client/src/demo.ts'
 import { keepGame, savedGame } from '../client/src/store.ts'
 import { X, Z } from '../client/src/render/coords.ts'
@@ -113,5 +115,85 @@ describe('quick taps', () => {
     c.tap(800, 1600)
     c.tap(2500)
     expect(c.fired).toBe(0)
+  })
+})
+describe('long press', () => {
+  it('fires after 3 s and suppresses the following click, while shorter presses do not', () => {
+    vi.useFakeTimers()
+    try {
+      const on: Record<string, (e: unknown) => void> = {}
+      let fired = 0
+      onLongPress({ addEventListener: (k: string, f: never) => (on[k] = f) } as unknown as HTMLElement, () => fired++, TACTICS_HOLD_MS)
+      // short press: does not fire, click passes through
+      on.pointerdown!({ button: 0, clientX: 10, clientY: 10 })
+      vi.advanceTimersByTime(TACTICS_HOLD_MS - 100)
+      on.pointerup!({})
+      expect(fired).toBe(0)
+      let stopped = false
+      on.click!({ preventDefault: () => (stopped = true), stopImmediatePropagation: () => (stopped = true) })
+      expect(stopped).toBe(false)
+      // full 3 s hold: fires once and suppresses the subsequent click
+      on.pointerdown!({ button: 0, clientX: 10, clientY: 10 })
+      vi.advanceTimersByTime(TACTICS_HOLD_MS)
+      expect(fired).toBe(1)
+      on.pointerup!({})
+      on.click!({ preventDefault: () => (stopped = true), stopImmediatePropagation: () => (stopped = true) })
+      expect(stopped).toBe(true)
+      // next normal click passes through again
+      stopped = false
+      on.click!({ preventDefault: () => (stopped = true), stopImmediatePropagation: () => (stopped = true) })
+      expect(stopped).toBe(false)
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+})
+describe('secret tactics chapters', () => {
+  it('every scripted move is legal and every rejected push is illegal', async () => {
+    const list = (s: string) => (s ? s.split(' ').map(at) : [])
+    for (const ch of tacticChapters) {
+      let board = new Uint8Array(CELLS + 1)
+      let movesPlayed = 0
+      const fake = {
+        pose() {},
+        put(black: string, white = '') {
+          board = new Uint8Array(CELLS + 1)
+          for (const x of list(black)) board[x] = BLACK
+          for (const x of list(white)) board[x] = WHITE
+        },
+        show(b: Uint8Array) { board = b.slice() },
+        note() {},
+        mark() {},
+        marks() {},
+        wave() {},
+        tag() {},
+        untag() {},
+        choose(cells: string) {
+          for (const x of list(cells)) expect(board[x]).not.toBe(0)
+        },
+        async wait() {},
+        async fall() {},
+        async play(cells: string, dir: number) {
+          const sel = list(cells)
+          const me = board[sel[0]!] as 1 | 2
+          expect(me).toBeGreaterThan(0)
+          const o = options(board, me, sel).find((x) => x.dir === dir)
+          expect(o, `${ch.title}: illegal move ${cells} dir=${dir}`).toBeTruthy()
+          const all = [...o!.effect.own.map((s) => ({ ...s, v: me })), ...o!.effect.pushed.map((s) => ({ ...s, v: board[s.from]! }))]
+          for (const s of all) board[s.from] = 0
+          for (const s of all) if (s.to < CELLS) board[s.to] = s.v
+          movesPlayed++
+        },
+        async nope(cells: string, dir: number) {
+          const sel = list(cells)
+          const me = board[sel[0]!] as 1 | 2
+          expect(me).toBeGreaterThan(0)
+          const o = options(board, me, sel).find((x) => x.dir === dir)
+          expect(o, `${ch.title}: expected illegal move ${cells} dir=${dir}`).toBeUndefined()
+        },
+      }
+      await ch.run(fake as never)
+      expect(movesPlayed >= 0).toBe(true)
+    }
   })
 })

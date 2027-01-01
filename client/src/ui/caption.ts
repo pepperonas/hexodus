@@ -145,18 +145,13 @@ function pickPositions(count: number, narrow: boolean): { x: number; y: number; 
   return out
 }
 
-const STYLES = ['cap-sanctuary', 'cap-runes', 'cap-chronik', 'cap-inschrift'] as const
-type CapStyle = (typeof STYLES)[number]
-
 /** Maximum simultaneously visible beats before older ones burn away cleanly (keeps long quotes uncluttered). */
 const MAX_VISIBLE = 4
 
 /**
  * Expressive BAM! BAM! BAM! kinetic typography synchronized to the diabolical voice lines,
- * rotating without immediate repeats across all four banger styles:
- * - Diablo Sanctuary (Cinzel Decorative) · Runen der Tiefe (Uncial Antiqua)
- * - Schwarze Chronik (Pirata One) · Geschmolzene Inschrift (Cormorant Garamond Italic)
- * Onyx (male) renders in molten crimson-gold; Pearl (female) in luminous ivory-amber.
+ * rendered in Uncial Antiqua (Runen der Tiefe):
+ * Onyx (male) in glowing volcanic ember; Pearl (female) in luminous ivory-amber.
  * Canvas particles and rAF loop run only while a caption is active (0% idle CPU).
  */
 export class Caption {
@@ -166,8 +161,6 @@ export class Caption {
   private readonly field: HTMLDivElement
   private readonly sparks: Spark[] = []
   private readonly rings: Ring[] = []
-  private styleBag: CapStyle[] = []
-  private lastStyle: CapStyle | null = null
   private gen = 0
   private raf = 0
   private fxRaf = 0
@@ -188,26 +181,6 @@ export class Caption {
     this.root.replaceChildren(this.flash, this.fxCanvas, this.field)
   }
 
-  private nextStyle(): CapStyle {
-    if (!this.styleBag.length) {
-      this.styleBag = [...STYLES]
-      for (let i = this.styleBag.length - 1; i > 0; i--) {
-        const j = Math.floor(Math.random() * (i + 1))
-        const tmp = this.styleBag[i]!
-        this.styleBag[i] = this.styleBag[j]!
-        this.styleBag[j] = tmp
-      }
-      if (this.lastStyle && this.styleBag[this.styleBag.length - 1] === this.lastStyle) {
-        const tmp = this.styleBag[0]!
-        this.styleBag[0] = this.styleBag[this.styleBag.length - 1]!
-        this.styleBag[this.styleBag.length - 1] = tmp
-      }
-    }
-    const picked = this.styleBag.pop()!
-    this.lastStyle = picked
-    return picked
-  }
-
   show(ev: SpeechEvent): void {
     const gen = ++this.gen
     clearTimeout(this.hideTimer)
@@ -215,9 +188,8 @@ export class Caption {
 
     const pearl = ev.gender === 'f'
     const isReduced = this.reduced()
-    const style = this.nextStyle()
     this.root.hidden = false
-    this.root.className = `${pearl ? 'cap-f' : 'cap-m'} ${style}${isReduced ? ' cap-still' : ''}`
+    this.root.className = `${pearl ? 'cap-f' : 'cap-m'} cap-runes${isReduced ? ' cap-still' : ''}`
     this.field.replaceChildren()
 
     if (isReduced) {

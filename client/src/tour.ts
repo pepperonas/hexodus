@@ -4,7 +4,7 @@ import type { Mark, Stage } from './render/stage.ts'
 import { options } from './select.ts'
 import { h } from './ui/dom.ts'
 
-const STOP = Symbol('stop')
+export const STOP = Symbol('stop')
 /** "E5" → cell: rows A (near) to I (far), columns 1–9, as in the rule books. */
 export const at = (n: string): number => cellAt(Number(n[1]) - 5, 4 - 'ABCDEFGHI'.indexOf(n[0]!))
 const list = (s: string): number[] => (s ? s.split(' ').map(at) : [])

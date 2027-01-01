@@ -13,7 +13,7 @@ Kugel-Duell auf einem sechseckigen Obsidianbrett über einem Lava-Abgrund. Wer z
 - **Das Los entscheidet, wer beginnt:** In jeder neuen Partie, auch bei einer Revanche, wird ausgelost, wer Onyx bekommt und damit den ersten Zug hat. Online lost der Server.
 - **Zug zurück, auch online:** Dort wird der Gegner gefragt. Erlaubt er es, stehen beide Bretter wieder vor deinem letzten Zug (hat er schon geantwortet, geht sein Zug mit zurück). Lehnt er ab, ist die nächste Anfrage erst nach einem weiteren Zug möglich; zieht einer weiter, ist sie erledigt.
 - **Zwei Aufstellungen:** Blüten (Turnierstandard) und klassisch.
-- **Anleitung** in acht kurzen Filmen auf dem echten Brett (Ziel, Aufstellung, Ziehen, Seitwärts, Schieben, was nicht geht, Steuerung, Tipps), danach vier Aufgaben zum Selbermachen.
+- **Anleitung** in acht kurzen Filmen auf dem echten Brett (Ziel, Aufstellung, Ziehen, Seitwärts, Schieben, was nicht geht, Steuerung, Tipps), danach vier Aufgaben zum Selbermachen. Hält man „Anleitung“ im Hauptmenü drei Sekunden gedrückt, öffnet sich der geheime **Meister-Kodex** mit sieben animierten Taktik-Kapiteln auf dem 3D-Brett.
 - **Weiterspielen:** Die zuletzt angefangene Partie gegen die KI oder zu zweit an einem Gerät wartet im Menü, auch nach dem Schließen der Seite.
 - **Stimmen des Abgrunds:** 350 deutsche, dämonisch vertonte Sprüche (100 je Farbe beim Sturz einer Kugel, 50 Begrüßungen je Stimme beim Start, je 25 Siegessprüche für Onyx und Perle). Onyx spricht männlich, Perle weiblich; gemischte Decks im Browser verhindern Wiederholungen, bis alle Sprüche durch sind.
 - Deutsch und Englisch, installierbar (PWA), Maus, Finger und Tastatur.
@@ -41,7 +41,7 @@ Kugel-Duell auf einem sechseckigen Obsidianbrett über einem Lava-Abgrund. Wer z
 
 ## Die Zughilfe (ebenfalls geheim)
 
-**Fünfmal schnell auf das eigene Namensschild tippen.** Ab dann leuchtet, wenn du dran bist, der beste nächste Zug bläulich auf dem Brett: deine Kugeln und ihr Ziel. Gezogen wird nichts, das machst du selbst. Noch einmal fünfmal tippen schaltet sie aus.
+**Fünfmal schnell auf das eigene Namensschild tippen** (oder am Rechner **`X` gedrückt halten und `C` drücken**). Ab dann leuchtet, wenn du dran bist, der beste nächste Zug bläulich auf dem Brett: deine Kugeln und ihr Ziel. Gezogen wird nichts, das machst du selbst. Noch einmal fünfmal tippen oder erneut `X`+`C` schaltet sie aus.
 
 - Rückmeldung nur bei dir, wie beim Autopiloten: kurze Vibration (Android) und der etwas hellere Punkt neben deinem Namen.
 - Gerechnet wird mit derselben Suche wie beim Autopiloten, aber höchstens 1,5 Sekunden, damit die Antwort schnell da ist.
@@ -83,7 +83,7 @@ Eine hinausgeschobene Kugel fällt nach echter Starrkörper-Physik (`client/src/
 
 ### Stimmen
 
-Alle 350 MP3-Dateien unter `client/public/voices/` werden von `tools/generate-voices.py` erzeugt (`uvx --from edge-tts python3 tools/generate-voices.py`): 100 Sturz-Sprüche in beiden Stimmen (`m/` für Onyx, `f/` für Perle), 50 Begrüßungen beim Start (`greet/m/`, `greet/f/`) und je 25 Spielende-Sprüche (`end/m/` für Onyx-Sieg, `end/f/` für Perle-Sieg). Während gesprochen wird, knallen die Worte synchron verteilt über den Bildschirm (`client/src/ui/caption.ts`) – rotierend in vier lokal gebündelten Banger-Schriften („Cinzel Decorative“, „Uncial Antiqua“, „Pirata One“ und „Cormorant Garamond“ kursiv), für Onyx in Glut-Gold und für Perle in hellem Elfenbein-Bernstein. Die Audiodateien werden nicht beim Installieren des Service Workers vorgeladen, sondern erst im Spiel nach Bedarf geladen; der jeweils nächste Spruch liegt bereits im Hintergrund bereit.
+Alle 350 MP3-Dateien unter `client/public/voices/` werden von `tools/generate-voices.py` erzeugt (`uvx --from edge-tts python3 tools/generate-voices.py`): 100 Sturz-Sprüche in beiden Stimmen (`m/` für Onyx, `f/` für Perle), 50 Begrüßungen beim Start (`greet/m/`, `greet/f/`) und je 25 Spielende-Sprüche (`end/m/` für Onyx-Sieg, `end/f/` für Perle-Sieg). Während gesprochen wird, knallen die Worte synchron verteilt über den Bildschirm (`client/src/ui/caption.ts`) – in der lokal gebündelten Runenschrift „Uncial Antiqua“, für Onyx in Glut-Gold und für Perle in hellem Elfenbein-Bernstein. Die Audiodateien werden nicht beim Installieren des Service Workers vorgeladen, sondern erst im Spiel nach Bedarf geladen; der jeweils nächste Spruch liegt bereits im Hintergrund bereit.
 
 ## Entwickeln
 

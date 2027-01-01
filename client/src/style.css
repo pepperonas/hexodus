@@ -1,8 +1,5 @@
 @font-face { font-family: Oxanium; src: url('@fontsource-variable/oxanium/files/oxanium-latin-wght-normal.woff2') format('woff2'); font-weight: 200 800; font-display: swap; }
 @font-face { font-family: Figtree; src: url('@fontsource-variable/figtree/files/figtree-latin-wght-normal.woff2') format('woff2'); font-weight: 300 900; font-display: swap; }
-@font-face { font-family: 'Pirata One'; src: url('@fontsource/pirata-one/files/pirata-one-latin-400-normal.woff2') format('woff2'); font-weight: 400; font-style: normal; font-display: swap; }
-@font-face { font-family: 'Cormorant Garamond'; src: url('@fontsource/cormorant-garamond/files/cormorant-garamond-latin-700-italic.woff2') format('woff2'); font-weight: 700; font-style: italic; font-display: swap; }
-@font-face { font-family: 'Cinzel Decorative'; src: url('@fontsource/cinzel-decorative/files/cinzel-decorative-latin-900-normal.woff2') format('woff2'); font-weight: 900; font-style: normal; font-display: swap; }
 @font-face { font-family: 'Uncial Antiqua'; src: url('@fontsource/uncial-antiqua/files/uncial-antiqua-latin-400-normal.woff2') format('woff2'); font-weight: 400; font-style: normal; font-display: swap; }
 
 :root {
@@ -139,7 +136,7 @@ body:has(#draw:not([hidden])) #caption { opacity: 0; }
 .home .stack > :nth-child(4) { animation-delay: 0.37s; }
 .home .stack > :nth-child(5) { animation-delay: 0.44s; }
 .home .links { animation-delay: 0.5s; }
-.choice { position: relative; display: grid; grid-template-columns: 54px 1fr 20px; align-items: center; gap: 14px; min-height: 76px; padding: 10px 18px 10px 12px; text-align: left; color: var(--bone); background: linear-gradient(100deg, rgba(34, 24, 21, 0.86), rgba(20, 14, 13, 0.72)); border: 0; clip-path: polygon(16px 0, 100% 0, 100% calc(100% - 16px), calc(100% - 16px) 100%, 0 100%, 0 16px); overflow: hidden; transition: background 0.25s; }
+.choice { position: relative; display: grid; grid-template-columns: 54px 1fr 20px; align-items: center; gap: 14px; min-height: 76px; padding: 10px 18px 10px 12px; text-align: left; color: var(--bone); background: linear-gradient(100deg, rgba(34, 24, 21, 0.86), rgba(20, 14, 13, 0.72)); border: 0; clip-path: polygon(16px 0, 100% 0, 100% calc(100% - 16px), calc(100% - 16px) 100%, 0 100%, 0 16px); overflow: hidden; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; transition: background 0.25s; }
 /* a seam of melt along the lower edge; it runs full when the entry is meant */
 .choice::before { content: ''; position: absolute; left: 0; right: 0; bottom: 0; height: 2px; background: linear-gradient(90deg, var(--ember), var(--molten)); transform: scaleX(0.16); transform-origin: left; transition: transform 0.5s var(--out); }
 .choice:hover::before, .choice:focus-visible::before { transform: none; }
@@ -221,15 +218,15 @@ body:has(#draw:not([hidden])) #caption { opacity: 0; }
 /* ---- instructions ---- */
 #tour { position: fixed; inset: 0; pointer-events: none; }
 .layer { position: absolute; inset: 0; overflow: hidden; }
-.card { position: absolute; left: calc(var(--sl) + clamp(4px, 2.4vw, 40px)); top: 50%; transform: translateY(-50%); width: min(430px, 40vw); max-height: calc(100% - 28px); overflow: auto; padding: 22px 24px 20px; background: rgba(16, 11, 10, 0.84); border: 1px solid var(--line-2); border-radius: 16px; pointer-events: auto; }
-.rail { list-style: none; margin: 0 0 20px; padding: 0; display: grid; gap: 1px; }
-.rail button { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 36px; padding: 0; background: none; border: 0; font: 500 15px/1.2 var(--body); color: var(--ash); text-align: left; }
+.card { --card-top: max(var(--st), calc(50vh - 320px)); position: absolute; left: calc(var(--sl) + clamp(4px, 2.4vw, 40px)); top: var(--card-top); width: min(430px, 40vw); max-height: calc(100% - var(--card-top) - var(--sb)); overflow: auto; display: flex; flex-direction: column; padding: 22px 24px 20px; background: rgba(16, 11, 10, 0.84); border: 1px solid var(--line-2); border-radius: 16px; pointer-events: auto; }
+.rail { list-style: none; margin: 0 0 20px; padding: 0; display: grid; gap: 1px; flex: none; }
+.rail button { display: flex; align-items: center; gap: 12px; width: 100%; height: 36px; padding: 0; background: none; border: 0; font: 500 15px/1.2 var(--body); color: var(--ash); text-align: left; }
 .rail button:hover { color: var(--bone); }
 .rail i { flex: none; display: grid; place-items: center; width: 25px; height: 28px; font: 600 13px/1 var(--display); clip-path: polygon(50% 0, 100% 25%, 100% 75%, 50% 100%, 0 75%, 0 25%); background: rgba(255, 190, 150, 0.13); transition: background 0.3s; }
 .rail .seen i { background: rgba(255, 122, 47, 0.42); color: var(--bone); }
 .rail [aria-current] { color: var(--bone); font-weight: 600; }
 .rail [aria-current] i { background: linear-gradient(160deg, var(--molten), var(--ember)); color: #1c0a02; }
-.lesson { padding-top: 18px; border-top: 1px solid var(--line); }
+.lesson { padding-top: 18px; border-top: 1px solid var(--line); min-height: 236px; display: flex; flex-direction: column; }
 .lesson h2 { margin: 0 0 8px; font: 600 30px/1.1 var(--display); }
 .lesson p { margin: 0; font-size: 17px; line-height: 1.5; color: #e6d8cd; }
 .lesson .pips { margin: 14px 0 0; }
@@ -239,7 +236,7 @@ body:has(#draw:not([hidden])) #caption { opacity: 0; }
 .note.yes::before { content: '✓'; background: #2f6b45; color: #e5ffe9; }
 .note.no::before { content: '✕'; background: #a5260c; color: #fff; }
 .note.no { color: #ffb09a; }
-.nav { display: grid; grid-template-columns: 1fr 1.6fr; gap: 10px; margin-top: 14px; }
+.nav { display: grid; grid-template-columns: 1fr 1.6fr; gap: 10px; margin-top: auto; padding-top: 14px; flex: none; }
 .nav .btn, .nav .btn.hot { min-height: 52px; font-size: 17px; padding: 8px 12px; }
 .tag { position: absolute; left: 0; top: 0; display: grid; place-items: center; min-width: 40px; height: 40px; margin: -20px 0 0 -20px; padding: 0 12px; border-radius: 20px; background: rgba(16, 11, 10, 0.9); border: 1px solid var(--line-2); font: 700 19px/1 var(--display); white-space: nowrap; animation: pop 0.35s var(--out) both; }
 .tag.yes { background: var(--ember); border-color: #ffd9a8; color: #1c0a02; }
@@ -247,6 +244,19 @@ body:has(#draw:not([hidden])) #caption { opacity: 0; }
 @keyframes pop { from { opacity: 0; scale: 0.5; } }
 .finger { position: absolute; left: 0; top: 0; width: 46px; height: 46px; margin: -23px 0 0 -23px; border-radius: 50%; background: rgba(255, 246, 236, 0.3); border: 2px solid #fff6ec; box-shadow: 0 4px 18px rgba(0, 0, 0, 0.55); transition: translate 0.65s cubic-bezier(0.45, 0, 0.2, 1), scale 0.18s, background 0.18s; }
 .finger.press { scale: 0.72; background: rgba(255, 246, 236, 0.78); }
+
+/* ---- secret tactics codex ---- */
+.card.tactics { --card-top: max(var(--st), calc(50vh - 350px)); background: linear-gradient(165deg, rgba(24, 14, 11, 0.92), rgba(12, 8, 8, 0.9)); border-color: rgba(255, 184, 113, 0.44); box-shadow: 0 18px 46px rgba(0, 0, 0, 0.65), inset 0 1px 0 rgba(255, 214, 160, 0.2); }
+.card.tactics .lesson { min-height: 292px; }
+.tx-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 14px; padding-bottom: 10px; border-bottom: 1px solid rgba(255, 184, 113, 0.22); }
+.tx-badge { display: inline-flex; align-items: center; gap: 9px; font: 700 13px/1 var(--display); letter-spacing: 0.14em; text-transform: uppercase; color: var(--molten); }
+.tx-hex { width: 14px; height: 16px; flex: none; clip-path: polygon(50% 0, 100% 25%, 100% 75%, 50% 100%, 0 75%, 0 25%); background: linear-gradient(160deg, #fff0cf, var(--molten) 45%, var(--ember)); }
+.tx-count { font: 600 13px/1 var(--display); letter-spacing: 0.08em; color: var(--ash); }
+.tx-rail { margin-bottom: 14px; }
+.card.tactics .lesson h2 { background: linear-gradient(180deg, #fff8ee, #ffc585 70%, var(--ember)); -webkit-background-clip: text; background-clip: text; color: transparent; }
+.tx-rule { margin-top: 12px; padding: 11px 14px; background: linear-gradient(100deg, rgba(255, 122, 47, 0.15), rgba(255, 184, 113, 0.05)); border: 1px solid rgba(255, 184, 113, 0.28); border-left: 3px solid var(--ember); border-radius: 10px; display: grid; gap: 3px; }
+.tx-rule strong { font: 700 12px/1.1 var(--display); letter-spacing: 0.12em; text-transform: uppercase; color: var(--molten); }
+.tx-rule span { font-size: 14.5px; line-height: 1.4; color: #f0e3d8; }
 
 @media (max-width: 760px) and (orientation: portrait) {
   #panel { align-items: flex-end; padding: 0; background: linear-gradient(0deg, rgba(8, 5, 5, 0.97) 38%, rgba(8, 5, 5, 0.72) 62%, rgba(8, 5, 5, 0) 86%); }
@@ -256,12 +266,23 @@ body:has(#draw:not([hidden])) #caption { opacity: 0; }
   .home .sheet { width: 100%; }
   .choice { min-height: 70px; }
   .choice.hot { min-height: 80px; }
-  .card { left: 0; right: 0; top: auto; bottom: 0; transform: none; width: auto; max-height: 56%; padding: 16px calc(var(--sr) + 6px) calc(var(--sb) + 4px) calc(var(--sl) + 6px); border-width: 1px 0 0; border-radius: 20px 20px 0 0; }
+  .card { left: 0; right: 0; top: auto; bottom: 0; width: auto; height: min(392px, 50vh); max-height: 56%; padding: 16px calc(var(--sr) + 6px) calc(var(--sb) + 4px) calc(var(--sl) + 6px); border-width: 1px 0 0; border-radius: 20px 20px 0 0; }
   .rail { grid-template-columns: repeat(8, 1fr); margin-bottom: 14px; }
+  .tx-rail { grid-template-columns: repeat(7, 1fr); margin-bottom: 8px; }
+  .card.tactics { height: min(410px, 50vh); max-height: 52%; padding: 12px calc(var(--sr) + 6px) calc(var(--sb) + 4px) calc(var(--sl) + 6px); }
+  .card.tactics .lesson { flex: 1; min-height: 0; overflow: auto; }
+  .card.tactics .lesson h2 { font-size: 22px; margin-bottom: 4px; }
+  .card.tactics .lesson p { font-size: 14.5px; line-height: 1.4; }
+  .card.tactics .lesson .note { min-height: 36px; margin-top: 6px; font-size: 14.5px; }
+  .tx-head { margin-bottom: 6px; padding-bottom: 6px; }
+  .tx-rule { margin-top: 6px; padding: 7px 10px; }
+  .tx-rule span { font-size: 13px; line-height: 1.35; }
+  .card.tactics .nav { padding-top: 10px; }
+  .card.tactics .nav .btn, .card.tactics .nav .btn.hot { min-height: 44px; font-size: 15.5px; }
   .rail span { display: none; }
-  .rail button { justify-content: center; min-height: 44px; }
+  .rail button { justify-content: center; height: 44px; }
   .rail i { width: 30px; height: 34px; font-size: 14px; }
-  .lesson { padding-top: 0; border: 0; min-height: 196px; }
+  .lesson { padding-top: 0; border: 0; flex: 1; min-height: 0; overflow: auto; }
   .lesson h2 { font-size: 26px; }
   .lesson p { font-size: 16.5px; }
   .mark { font-size: 15.6vw; }
@@ -292,15 +313,19 @@ body:has(#draw:not([hidden])) #caption { opacity: 0; }
   .gem { width: 38px; height: 42px; }
   .gem svg { width: 23px; height: 23px; }
   .links { margin-top: 6px; }
-  .card { padding: 12px 16px; }
+  .card, .card.tactics { --card-top: var(--st); height: calc(100% - var(--st) - var(--sb)); padding: 12px 16px; }
   .rail { grid-template-columns: repeat(8, 1fr); margin-bottom: 8px; }
+  .tx-rail { grid-template-columns: repeat(7, 1fr); margin-bottom: 6px; }
+  .tx-head { margin-bottom: 6px; padding-bottom: 6px; }
+  .tx-rule { margin-top: 6px; padding: 7px 10px; }
+  .tx-rule span { font-size: 13px; }
   .rail span { display: none; }
   .rail button { justify-content: center; }
-  .lesson { padding-top: 0; border: 0; }
+  .lesson, .card.tactics .lesson { padding-top: 0; border: 0; flex: 1; min-height: 0; overflow: auto; }
   .lesson h2 { font-size: 21px; margin-bottom: 4px; }
   .lesson p { font-size: 15px; }
   .lesson .note { min-height: 42px; margin-top: 6px; font-size: 15px; }
-  .nav { margin-top: 6px; }
+  .nav { padding-top: 6px; }
   .nav .btn, .nav .btn.hot { min-height: 44px; }
   #coach { left: var(--sl); transform: none; width: 270px; padding: 12px 14px; font-size: 14.5px; }
   #coach h2 { font-size: 18px; }
@@ -327,19 +352,7 @@ body:has(#draw:not([hidden])) #caption { opacity: 0; }
 .cap-w.older { opacity: 0.5 !important; transform: scale(0.94) translateY(-3px); filter: brightness(0.76) drop-shadow(0 4px 12px rgba(0, 0, 0, 0.96)) !important; transition: opacity 0.45s ease, transform 0.45s ease, filter 0.45s ease; }
 .cap-w.accent.older { opacity: 0.7 !important; transform: scale(0.96) translateY(-2px); filter: brightness(0.88) drop-shadow(0 5px 16px rgba(0, 0, 0, 0.98)) drop-shadow(0 0 16px rgba(255, 95, 20, 0.42)) !important; }
 
-/* 1 · Diablo Sanctuary (Cinzel Decorative) */
-.cap-sanctuary .cap-w { font: 900 clamp(22px, 4.1vw, 52px)/1.12 'Cinzel Decorative', Georgia, serif; letter-spacing: 0.045em; -webkit-text-stroke: 0.8px rgba(18, 5, 2, 0.72); background: linear-gradient(180deg, #fffaf0 0%, #ffc980 42%, #ff6c1a 82%, #9a1b04 100%); -webkit-background-clip: text; background-clip: text; color: transparent; filter: drop-shadow(0 4px 12px rgba(0, 0, 0, 0.98)) drop-shadow(0 0 22px rgba(255, 88, 18, 0.7)); }
-.cap-f.cap-sanctuary .cap-w { -webkit-text-stroke: 0.7px rgba(24, 14, 10, 0.72); background: linear-gradient(180deg, #ffffff 0%, #f8ecdc 48%, #d7a57c 86%, #7d4c2c 100%); -webkit-background-clip: text; background-clip: text; filter: drop-shadow(0 4px 12px rgba(0, 0, 0, 0.98)) drop-shadow(0 0 22px rgba(255, 224, 190, 0.6)); }
-.cap-sanctuary .cap-w.accent { font-size: clamp(28px, 5.5vw, 70px); }
-.cap-sanctuary .cap-w.in { animation: cap-slam 0.48s cubic-bezier(0.12, 0.96, 0.22, 1) forwards; }
-@keyframes cap-slam {
-  0%   { opacity: 0; transform: scale(2.3) translateY(-16px) rotate(var(--rot)); filter: blur(9px) brightness(2.4) drop-shadow(0 0 42px rgba(255, 130, 30, 1)); }
-  42%  { opacity: 1; transform: scale(0.92) translateY(3px) rotate(0deg); filter: blur(0) brightness(1.4) drop-shadow(0 4px 14px rgba(0, 0, 0, 1)) drop-shadow(0 0 34px rgba(255, 100, 20, 0.95)); }
-  72%  { transform: scale(1.04) translateY(-1px); }
-  100% { opacity: 1; transform: scale(1) translateY(0); filter: blur(0) brightness(1) drop-shadow(0 4px 12px rgba(0, 0, 0, 0.98)) drop-shadow(0 0 22px rgba(255, 88, 18, 0.7)); }
-}
-
-/* 2 · Runen der Tiefe (Uncial Antiqua) */
+/* Runen der Tiefe (Uncial Antiqua) */
 .cap-runes .cap-w { font: 400 clamp(23px, 4.2vw, 52px)/1.14 'Uncial Antiqua', Georgia, serif; letter-spacing: 0.035em; color: #ffebd0; -webkit-text-stroke: 0.8px rgba(22, 6, 2, 0.8); text-shadow: 0 3px 0 #260702, 0 7px 18px rgba(0, 0, 0, 1), 0 0 20px rgba(255, 86, 18, 0.92), 0 0 42px rgba(210, 36, 6, 0.65); }
 .cap-f.cap-runes .cap-w { color: #fffcf7; -webkit-text-stroke: 0.7px rgba(26, 15, 10, 0.75); text-shadow: 0 3px 0 #2a1811, 0 7px 18px rgba(0, 0, 0, 1), 0 0 20px rgba(255, 224, 190, 0.85), 0 0 38px rgba(215, 138, 78, 0.55); }
 .cap-runes .cap-w.accent { font-size: clamp(30px, 5.6vw, 70px); }
@@ -351,33 +364,9 @@ body:has(#draw:not([hidden])) #caption { opacity: 0; }
   100% { opacity: 1; transform: translateY(0) rotateX(0deg) scale(1); filter: blur(0) brightness(1); }
 }
 
-/* 4 · Schwarze Chronik (Pirata One) */
-.cap-chronik .cap-w { font: 400 clamp(28px, 5.1vw, 66px)/1.05 'Pirata One', serif; letter-spacing: 0.03em; -webkit-text-stroke: 0.9px rgba(18, 4, 2, 0.78); background: linear-gradient(180deg, #fff6e4 0%, #ffb466 48%, #e03c08 100%); -webkit-background-clip: text; background-clip: text; color: transparent; filter: drop-shadow(0 5px 14px rgba(0, 0, 0, 1)) drop-shadow(0 0 24px rgba(255, 70, 12, 0.78)); }
-.cap-f.cap-chronik .cap-w { -webkit-text-stroke: 0.8px rgba(24, 14, 10, 0.75); background: linear-gradient(180deg, #ffffff 0%, #f5e6d8 52%, #b87e56 100%); -webkit-background-clip: text; background-clip: text; filter: drop-shadow(0 5px 14px rgba(0, 0, 0, 1)) drop-shadow(0 0 24px rgba(255, 224, 194, 0.65)); }
-.cap-chronik .cap-w.accent { font-size: clamp(36px, 6.8vw, 88px); }
-.cap-chronik .cap-w.in { animation: cap-smash 0.46s cubic-bezier(0.1, 0.98, 0.18, 1) forwards; }
-@keyframes cap-smash {
-  0%   { opacity: 0; transform: scale(2.6) rotate(var(--rot)) translateY(-18px); filter: blur(9px) drop-shadow(-8px 0 16px rgba(255, 40, 0, 1)) drop-shadow(8px 0 16px rgba(255, 225, 130, 1)); }
-  36%  { opacity: 1; transform: scale(0.89) rotate(calc(var(--rot) * -0.25)) translateY(4px); filter: blur(0) drop-shadow(-3px 0 10px rgba(255, 60, 0, 0.9)) drop-shadow(3px 0 10px rgba(255, 215, 120, 0.8)); }
-  66%  { transform: scale(1.06) rotate(0deg); }
-  100% { opacity: 1; transform: scale(1) rotate(0deg); filter: blur(0) drop-shadow(0 5px 14px rgba(0, 0, 0, 1)) drop-shadow(0 0 26px rgba(255, 70, 12, 0.78)); }
-}
-
-/* 5 · Geschmolzene Inschrift (Cormorant Garamond Italic) */
-.cap-inschrift .cap-w { font: italic 700 clamp(26px, 4.7vw, 62px)/1.08 'Cormorant Garamond', Georgia, serif; letter-spacing: 0.015em; color: #f8eee2; -webkit-text-stroke: 0.5px rgba(16, 6, 3, 0.6); text-shadow: 0 4px 16px rgba(0, 0, 0, 1), 0 0 20px rgba(255, 118, 42, 0.58); }
-.cap-inschrift .cap-w.now { color: #fffaf0; text-shadow: 0 4px 18px rgba(0, 0, 0, 1), 0 0 28px rgba(255, 145, 48, 0.96), 0 0 50px rgba(255, 66, 12, 0.8); }
-.cap-f.cap-inschrift .cap-w { text-shadow: 0 4px 16px rgba(0, 0, 0, 1), 0 0 20px rgba(255, 215, 175, 0.58); }
-.cap-f.cap-inschrift .cap-w.now { color: #ffffff; text-shadow: 0 4px 18px rgba(0, 0, 0, 1), 0 0 28px rgba(255, 235, 210, 0.96), 0 0 50px rgba(220, 155, 100, 0.65); }
-.cap-inschrift .cap-w.accent { font-size: clamp(34px, 6.2vw, 80px); }
-.cap-inschrift .cap-w.in { animation: cap-sweep 0.5s cubic-bezier(0.16, 0.92, 0.24, 1) forwards; }
-@keyframes cap-sweep {
-  0%   { opacity: 0; transform: translateY(24px) scale(0.78) skewX(14deg); letter-spacing: 0.12em; filter: blur(9px) brightness(1.9); }
-  52%  { opacity: 1; transform: translateY(-4px) scale(1.07) skewX(-2deg); letter-spacing: 0.02em; filter: blur(0) brightness(1.3); }
-  100% { opacity: 1; transform: translateY(0) scale(1) skewX(0deg); letter-spacing: 0.015em; filter: blur(0) brightness(1); }
-}
 .cap-still .cap-field { display: grid; place-items: center; }
-.cap-plain { margin: 0; max-width: min(86vw, 760px); text-align: center; text-wrap: balance; font: 400 clamp(26px, 4.4vw, 50px)/1.18 'Pirata One', serif; color: var(--bone); text-shadow: 0 4px 18px rgba(0, 0, 0, 1); }
-.cap-f.cap-still .cap-plain { font: italic 700 clamp(26px, 4.4vw, 50px)/1.2 'Cormorant Garamond', Georgia, serif; }
+.cap-plain { margin: 0; max-width: min(86vw, 760px); text-align: center; text-wrap: balance; font: 400 clamp(24px, 4.2vw, 48px)/1.18 'Uncial Antiqua', Georgia, serif; color: #ffebd0; text-shadow: 0 4px 18px rgba(0, 0, 0, 1), 0 0 20px rgba(255, 86, 18, 0.8); }
+.cap-f.cap-still .cap-plain { color: #fffcf7; text-shadow: 0 4px 18px rgba(0, 0, 0, 1), 0 0 20px rgba(255, 224, 190, 0.8); }
 
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation-duration: 0.01ms !important; transition-duration: 0.01ms !important; transition-delay: 0s !important; }

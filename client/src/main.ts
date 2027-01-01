@@ -5,7 +5,7 @@ import { Ai } from './ai.ts'
 import { Sound } from './audio.ts'
 import { Attract } from './attract.ts'
 import { codeHere, ground, pause, photos, progress, reveal } from './boot.ts'
-import { onLongPress, onTaps } from './cheat.ts'
+import { onLongPress, onTaps, TACTICS_HOLD_MS } from './cheat.ts'
 import { lessons } from './guide.ts'
 import { getLang, setLang, t, type Key, type Lang } from './i18n.ts'
 import { Match, type MatchEvents, type Mode } from './match.ts'
@@ -14,6 +14,7 @@ import { BUILD } from './net/version.ts'
 import type { QualitySetting } from './render/quality.ts'
 import { Stage } from './render/stage.ts'
 import { keepGame, load, save, savedGame } from './store.ts'
+import { Tactics } from './tactics.ts'
 import { Tour } from './tour.ts'
 import { Caption } from './ui/caption.ts'
 import { h, icon } from './ui/dom.ts'
@@ -42,7 +43,7 @@ const lots = new Draw($('draw'), { reduced: () => stage.reduced, tick: () => sou
 let match: Match | null = null
 let names: { me: string; foe: string } = { me: '', foe: '' }
 let foeAway = false
-let tour: Tour | null = null
+let tour: Tour | Tactics | null = null
 /** The best move is shown until the player taps again, also in the next game against the same opponent. */
 let hinting = false
 
@@ -123,12 +124,19 @@ function home(): void {
   hinting = false
   show(() => {
     const old = savedGame()
+    const manual = choice('film', 'manual', t('manualSub'), startTour)
+    onLongPress(manual, () => {
+      sound.unlock()
+      sound.tap()
+      navigator.vibrate?.([35])
+      startTactics()
+    }, TACTICS_HOLD_MS)
     const choices = [
       old && choice('play', 'goOn', `${'duo' in old ? old.duo.every(Boolean) ? old.duo.join(' – ') : t('duel') : t(`l${old.level}` as Key)} · ${t('move')} ${Math.floor(old.moves.length / 2) + 1}`, resume, true),
       choice('versus', 'playAi', t('aiSub'), () => show(aiMenu), !old),
       choice('duo', 'playLocal', t('localSub'), () => show(localMenu)),
       choice('link', 'playOnline', t('onlineSub'), () => show(onlineMenu)),
-      choice('film', 'manual', t('manualSub'), startTour),
+      manual,
     ].filter((x) => x !== null)
     panel.classList.add('home')
     sheet(
@@ -324,13 +332,15 @@ onLongPress(plates.me, () => {
   plate()
 })
 
-onTaps(plates.me, () => {
+function toggleHint(): void {
   if (!match || match.end || !alone(match)) return
   hinting = !match.hinting
   match.setHint(hinting)
   navigator.vibrate?.(hinting ? [20] : [12, 50, 12])
   plate()
-})
+}
+
+onTaps(plates.me, toggleHint)
 
 function leaveMatch(): void {
   tour?.close()
@@ -378,6 +388,21 @@ function startTour(): void {
     play: () => {
       set('level', 1)
       startAi()
+    },
+    tap: () => (sound.unlock(), sound.tap()),
+    layout,
+  })
+}
+
+function startTactics(): void {
+  leaveMatch()
+  takeBoard()
+  hide()
+  tour = new Tactics(stage, $('tour'), {
+    home,
+    play: () => {
+      leaveMatch()
+      show(aiMenu)
     },
     tap: () => (sound.unlock(), sound.tap()),
     layout,
@@ -819,7 +844,24 @@ canvas.addEventListener('wheel', (e) => {
 const deg = Math.PI / 180
 const GO: Record<string, number> = { KeyE: 60, KeyD: 0, KeyC: -60, KeyZ: -120, KeyA: 180, KeyQ: 120 }
 const ARROW: Record<string, number> = { ArrowRight: 0, ArrowLeft: 180, ArrowUp: 65, ArrowDown: -115 }
+const isKey = (e: KeyboardEvent, code: string, ch: string) => e.code === code || e.key.toLowerCase() === ch
+const isTyping = (target: EventTarget | null) =>
+  target instanceof HTMLElement && (target.isContentEditable || !!target.closest('input, textarea'))
+let xHeld = false
+addEventListener('keyup', (e) => {
+  if (isKey(e, 'KeyX', 'x')) xHeld = false
+})
+addEventListener('blur', () => (xHeld = false))
 addEventListener('keydown', (e) => {
+  if (isKey(e, 'KeyX', 'x')) {
+    if (!e.metaKey && !e.ctrlKey && !e.altKey && !isTyping(e.target)) xHeld = true
+    return
+  }
+  if (xHeld && isKey(e, 'KeyC', 'c') && !e.metaKey && !e.ctrlKey && !e.altKey && !isTyping(e.target)) {
+    if (!e.repeat && panel.hidden && match && !match.end && alone(match)) toggleHint()
+    e.preventDefault()
+    return
+  }
   if (tour && !e.metaKey && !e.ctrlKey && !e.altKey) {
     if (e.code === 'ArrowRight') tour.step(1)
     else if (e.code === 'ArrowLeft') tour.step(-1)
@@ -893,6 +935,7 @@ const scheduleGreet = () => {
 let hiddenAt = 0
 document.addEventListener('visibilitychange', () => {
   if (document.hidden) {
+    xHeld = false
     hiddenAt = Date.now()
     return
   }

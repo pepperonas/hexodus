@@ -500,6 +500,56 @@ Object.assign(tests, {
     assert.ok(await c.evaluate(() => window.__hexodus.conn().status === 'open'))
     assert.equal(await b.evaluate(() => window.__hexodus.match().end), null)
   },
+  // 3 s long-press on Anleitung opens the secret 3D tactics codex; X+C toggles the best-move hint on desktop
+  async tacticsAndXc() {
+    const p = await open()
+    const btn = p.locator('button.choice', { hasText: 'Anleitung' })
+    const b = await btn.boundingBox()
+    // 3 s hold opens the tactics codex instead of the normal tutorial
+    await p.mouse.move(b.x + b.width / 2, b.y + b.height / 2)
+    await p.mouse.down()
+    await p.waitForTimeout(3200)
+    await p.mouse.up()
+    await p.locator('.card.tactics').waitFor()
+    await p.evaluate(() => {
+      const real = window.setTimeout
+      window.setTimeout = (f, ms, ...r) => real(f, ms / 6, ...r)
+    })
+    const railTop0 = (await p.locator('.tx-rail').boundingBox()).y
+    for (let i = 1; i <= 7; i++) {
+      const had = await p.evaluate(() => window.__hexodus.tour().loops)
+      await p.click(`.tx-rail li:nth-child(${i}) button`)
+      const topNow = (await p.locator('.tx-rail').boundingBox()).y
+      assert.ok(Math.abs(topNow - railTop0) < 0.5, `tactics rail jumped on chapter ${i}: ${railTop0} -> ${topNow}`)
+      await p.waitForFunction((n) => window.__hexodus.tour().loops > n, had, { timeout: 30_000 })
+    }
+    await p.keyboard.press('Escape')
+    await p.locator('text=Gegen die KI').waitFor()
+    // short click still opens the normal instructions, and its rail stays rock-solid across all 8 chapters
+    await btn.click()
+    await p.locator('.card:not(.tactics)').waitFor()
+    const tourTop0 = (await p.locator('.rail').boundingBox()).y
+    for (let i = 1; i <= 8; i++) {
+      await p.click(`.rail li:nth-child(${i}) button`)
+      const topNow = (await p.locator('.rail').boundingBox()).y
+      assert.ok(Math.abs(topNow - tourTop0) < 0.5, `tour rail jumped on chapter ${i}: ${tourTop0} -> ${topNow}`)
+    }
+    await p.keyboard.press('Escape')
+    // start AI game and test X+C desktop shortcut
+    await p.click('text=Gegen die KI')
+    await p.click('text=Spiel starten')
+    await ready(p)
+    await p.keyboard.down('KeyX')
+    await p.keyboard.press('KeyC')
+    await p.keyboard.up('KeyX')
+    await until(p, () => window.__hexodus.match().hinting && window.__hexodus.match().hint)
+    assert.equal((await state(p)).n, 0, 'X+C only shows the best move, never plays a move')
+    await p.keyboard.down('KeyX')
+    await p.keyboard.press('KeyC')
+    await p.keyboard.up('KeyX')
+    assert.equal(await p.evaluate(() => window.__hexodus.match().hinting), false)
+    assert.equal(await p.evaluate(() => window.__hexodus.match().hint), null)
+  },
 })
 
 let bad = 0
