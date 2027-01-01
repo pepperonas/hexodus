@@ -7,7 +7,7 @@ const WORD = 472.8
 
 /** Draws the loading screen into the page, so that it stands there before a single line of the game has arrived. */
 export function bootScreen(): string {
-  const f = (n: number) => String(Math.round(n * 100) / 100)
+  const f = (n: number) => String(Math.round(n * 10) / 10)
   const hex = (r: number, x = 0, y = 0) => `M${Array.from({ length: 6 }, (_, i) => `${f(x + r * Math.sin((i * Math.PI) / 3))} ${f(y - r * Math.cos((i * Math.PI) / 3))}`).join('L')}Z`
   const cells: { x: number; y: number; ring: number; a: number }[] = []
   for (let r = -4; r <= 4; r++) for (let q = -4; q <= 4; q++) {
@@ -24,10 +24,11 @@ export function bootScreen(): string {
       <div class="boot-edge"></div>
       <div class="boot-cover">
         <div class="boot-glow"></div>
-        <div class="boot-sparks">${'<i></i>'.repeat(12)}</div>
+        <div class="boot-beam"></div>
+        <div class="boot-sparks">${'<i></i>'.repeat(20)}</div>
         <div class="boot-mid">
-          <div class="boot-board"><svg viewBox="-110 -96 220 192" aria-hidden="true"><defs><radialGradient id="boot-melt"><stop offset="0" stop-color="#ffd9a0"/><stop offset=".45" stop-color="#ff8a35"/><stop offset="1" stop-color="#b8330a"/></radialGradient><path id="boot-cell" d="${hex(10.2)}"/></defs><path class="boot-rim" pathLength="1" d="${rim}"/><g class="boot-cells">${cells.map((c) => `<use href="#boot-cell" x="${f(c.x)}" y="${f(c.y)}"/>`).join('')}</g><path class="boot-seams" pathLength="1" d="${cells.map((c) => hex(11.55, c.x, c.y)).join('')}"/></svg></div>
-          <svg class="boot-name" viewBox="0 0 ${WORD} 80" aria-hidden="true"><path d="${HEX_}"/><path d="${ODUS}"/></svg>
+          <div class="boot-board"><div class="boot-halo"></div><svg viewBox="-122 -108 244 216" aria-hidden="true"><defs><radialGradient id="boot-melt"><stop offset="0" stop-color="#fff0c8"/><stop offset=".38" stop-color="#ff993f"/><stop offset=".78" stop-color="#e24b10"/><stop offset="1" stop-color="#7c1c05"/></radialGradient><path id="boot-cell" d="${hex(10.2)}"/></defs><path class="boot-pulse" d="${rim}"/><path class="boot-pulse boot-pulse-2" d="${rim}"/><path class="boot-rim" pathLength="1" d="${rim}"/><g class="boot-cells">${cells.map((c) => `<use href="#boot-cell" x="${f(c.x)}" y="${f(c.y)}"/>`).join('')}</g><path class="boot-seams" pathLength="1" d="${cells.map((c) => hex(11.55, c.x, c.y)).join('')}"/></svg></div>
+          <div class="boot-name-wrap"><svg class="boot-name" viewBox="0 0 ${WORD} 80" aria-hidden="true"><defs><linearGradient id="boot-odus" x1="-60%" y1="0%" x2="160%" y2="20%"><stop offset="0%" stop-color="#e55212"/><stop offset="38%" stop-color="#ff8a36"/><stop offset="47%" stop-color="#fff4d6"/><stop offset="53%" stop-color="#ffb86c"/><stop offset="66%" stop-color="#f05e18"/><stop offset="100%" stop-color="#c93b08"/><animateTransform attributeName="gradientTransform" type="translate" values="-0.9 0;0.9 0;0.9 0" keyTimes="0;0.58;1" dur="3.6s" repeatCount="indefinite"/></linearGradient></defs><path d="${HEX_}"/><path d="${ODUS}"/></svg></div>
           <div class="boot-bar"><b></b></div>
           <p class="boot-word"></p>
         </div>

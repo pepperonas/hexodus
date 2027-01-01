@@ -299,7 +299,7 @@ function pickPositions(count: number, narrow: boolean): { x: number; y: number; 
 const MAX_VISIBLE = 4
 
 /**
- * Letter-by-letter forged runes (Runen-Schmiede) in Uncial Antiqua synchronized to the real
+ * Letter-by-letter forged runes (Runen-Schmiede) in Pirata One synchronized to the real
  * voice loudness envelope and speech pauses, paired with Amboss-Inferno FX:
  * - Forged-steel velocity streaks on every rune strike
  * - Tumbling obsidian/basalt shards, jagged lava cracks, and horizontal forge flare on accent/climax hits

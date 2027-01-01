@@ -1,6 +1,6 @@
 # Hexodus
 
-[![Version](https://img.shields.io/badge/version-v0.4.1-ff7a2f?style=flat-square&labelColor=140e0d)](https://github.com/pepperonas/hexodus/releases)
+[![Version](https://img.shields.io/badge/version-v0.4.2-ff7a2f?style=flat-square&labelColor=140e0d)](https://github.com/pepperonas/hexodus/releases)
 [![Live](https://img.shields.io/badge/live-hexodus.celox.io-ffb871?style=flat-square&labelColor=140e0d)](https://hexodus.celox.io)
 [![Lines of Code](https://img.shields.io/badge/LoC-10.5k-d96524?style=flat-square&labelColor=140e0d)](#entwickeln)
 [![Unit Tests](https://img.shields.io/badge/unit%20tests-60%20passing-2f6b45?style=flat-square&labelColor=140e0d)](#entwickeln)
@@ -9,7 +9,7 @@
 [![PWA](https://img.shields.io/badge/PWA-offline%20ready-6a4b3e?style=flat-square&labelColor=140e0d)](https://hexodus.celox.io)
 
 Kugel-Duell auf einem sechseckigen Obsidianbrett über einem Lava-Abgrund. Wer zuerst sechs gegnerische Kugeln vom Brett schiebt, gewinnt.
-**Live: https://hexodus.celox.io** · v0.4.1 (SemVer 2.0.0) · Three.js, TypeScript, Node.
+**Live: https://hexodus.celox.io** · v0.4.2 (SemVer 2.0.0) · Three.js, TypeScript, Node.
 
 ![Hexodus](docs/hexodus.jpg)
 
@@ -91,7 +91,7 @@ Eine hinausgeschobene Kugel fällt nach echter Starrkörper-Physik (`client/src/
 
 ### Stimmen
 
-Alle 350 MP3-Dateien unter `client/public/voices/` werden von `tools/generate-voices.py` erzeugt (`uvx --from edge-tts python3 tools/generate-voices.py`): 100 Sturz-Sprüche in beiden Stimmen (`m/` für Onyx, `f/` für Perle), 50 Begrüßungen beim Start (`greet/m/`, `greet/f/`) und je 25 Spielende-Sprüche (`end/m/` für Onyx-Sieg, `end/f/` für Perle-Sieg). Während gesprochen wird, schlagen die Worte in der lokal gebündelten Runenschrift „Uncial Antiqua“ Buchstabe für Buchstabe im Takt der echten Sprach-Hüllkurve (inkl. Pausenerkennung, Live-Stimmglühen, Schmiede-Funkenstreifen, Basalt-Splittern und aufsteigender Glut-Asche) ein (`client/src/ui/caption.ts`) – für Onyx in Glut-Gold und für Perle in hellem Elfenbein-Bernstein. Die Audiodateien werden nicht beim Installieren des Service Workers vorgeladen, sondern erst im Spiel nach Bedarf geladen; der jeweils nächste Spruch liegt bereits im Hintergrund bereit.
+Alle 350 MP3-Dateien unter `client/public/voices/` werden von `tools/generate-voices.py` erzeugt (`uvx --from edge-tts python3 tools/generate-voices.py`): 100 Sturz-Sprüche in beiden Stimmen (`m/` für Onyx, `f/` für Perle), 50 Begrüßungen beim Start (`greet/m/`, `greet/f/`) und je 25 Spielende-Sprüche (`end/m/` für Onyx-Sieg, `end/f/` für Perle-Sieg). Während gesprochen wird, schlagen die Worte in der lokal gebündelten Dark-Gothic-Fraktur „Pirata One“ Buchstabe für Buchstabe im Takt der echten Sprach-Hüllkurve (inkl. Pausenerkennung, Live-Stimmglühen, Schmiede-Funkenstreifen, Basalt-Splittern und aufsteigender Glut-Asche) ein (`client/src/ui/caption.ts`) – für Onyx in Glut-Gold und für Perle in hellem Elfenbein-Bernstein. Die Audiodateien werden nicht beim Installieren des Service Workers vorgeladen, sondern erst im Spiel nach Bedarf geladen; der jeweils nächste Spruch liegt bereits im Hintergrund bereit.
 
 ## Entwickeln
 

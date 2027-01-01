@@ -93,12 +93,12 @@ export function reveal(): void {
   const h = innerHeight
   const b = root.querySelector('.boot-board')!.getBoundingClientRect()
   const [cx, cy] = [b.left + b.width / 2, b.top + b.height / 2]
-  const r = Math.hypot(Math.max(cx, w - cx), Math.max(cy, h - cy)) * 1.17 + 26
-  const o = { duration: reduced ? 200 : 900, easing: 'cubic-bezier(0.62, 0, 0.3, 1)', fill: 'both' as const }
+  const r = Math.hypot(Math.max(cx, w - cx), Math.max(cy, h - cy)) * 1.17 + 34
+  const o = { duration: reduced ? 200 : 960, easing: 'cubic-bezier(0.55, 0, 0.22, 1)', fill: 'both' as const }
   const frame = `0px 0px, ${w}px 0px, ${w}px ${h}px, 0px ${h}px, 0px 0px`
   const hole = (r: number) => ({ clipPath: `polygon(evenodd, ${frame}, ${hexagon(cx, cy, Math.max(0, r))}, 0px 0px)` })
   // the burning rim is a second sheet below the first, with a slightly smaller hole
-  if (!reduced) root.querySelector('.boot-edge')!.animate([hole(-1), hole(r - 26)], o)
+  if (!reduced) root.querySelector('.boot-edge')!.animate([hole(-1), hole(r - 34)], o)
   const a = reduced ? root.animate([{ opacity: 1 }, { opacity: 0 }], o) : root.querySelector('.boot-cover')!.animate([hole(0), hole(r)], o)
   void a.finished.catch(() => {}).then(() => root.remove())
 }
