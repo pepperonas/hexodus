@@ -106,12 +106,16 @@ export class Sound implements StageSound {
       return
     }
     const comp = c.createDynamicsCompressor()
-    comp.threshold.value = -14
+    comp.threshold.value = -10
+    comp.knee.value = 18
+    comp.ratio.value = 3
+    comp.attack.value = 0.012
+    comp.release.value = 0.18
     comp.connect(c.destination)
     this.out = c.createGain()
     this.out.connect(comp)
     this.voiceGain = c.createGain()
-    this.voiceGain.gain.value = 1.0
+    this.voiceGain.gain.value = 0.92
     this.voiceGain.connect(this.out)
     this.noise = c.createBuffer(1, c.sampleRate * 2, c.sampleRate)
     const d = this.noise.getChannelData(0)

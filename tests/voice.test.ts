@@ -43,12 +43,12 @@ describe('voice deck', () => {
     expect(voiceForFallen(BLACK)).toBe('f')
     expect(voiceForWinner(BLACK)).toBe('m')
     expect(voiceForWinner(WHITE)).toBe('f')
-    expect(voiceUrl('m', 1)).toBe('./voices/m/001.mp3?v=2')
-    expect(voiceUrl('f', 100)).toBe('./voices/f/100.mp3')
-    expect(greetUrl('m', 1)).toBe('./voices/greet/m/001.mp3?v=2')
-    expect(greetUrl('f', 50)).toBe('./voices/greet/f/050.mp3')
-    expect(endUrl('m', 25)).toBe('./voices/end/m/025.mp3?v=2')
-    expect(endUrl('f', 1)).toBe('./voices/end/f/001.mp3')
+    expect(voiceUrl('m', 1)).toBe('./voices/m/001.mp3?v=3')
+    expect(voiceUrl('f', 100)).toBe('./voices/f/100.mp3?v=3')
+    expect(greetUrl('m', 1)).toBe('./voices/greet/m/001.mp3?v=3')
+    expect(greetUrl('f', 50)).toBe('./voices/greet/f/050.mp3?v=3')
+    expect(endUrl('m', 25)).toBe('./voices/end/m/025.mp3?v=3')
+    expect(endUrl('f', 1)).toBe('./voices/end/f/001.mp3?v=3')
   })
 
   it('plays all 100 drop sayings without any repeat before starting a new cycle', () => {
