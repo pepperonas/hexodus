@@ -254,9 +254,12 @@ body:has(#draw:not([hidden])) #caption { opacity: 0; }
 .tx-count { font: 600 13px/1 var(--display); letter-spacing: 0.08em; color: var(--ash); }
 .tx-rail { margin-bottom: 14px; }
 .card.tactics .lesson h2 { background: linear-gradient(180deg, #fff8ee, #ffc585 70%, var(--ember)); -webkit-background-clip: text; background-clip: text; color: transparent; }
-.tx-rule { margin-top: 12px; padding: 11px 14px; background: linear-gradient(100deg, rgba(255, 122, 47, 0.15), rgba(255, 184, 113, 0.05)); border: 1px solid rgba(255, 184, 113, 0.28); border-left: 3px solid var(--ember); border-radius: 10px; display: grid; gap: 3px; }
-.tx-rule strong { font: 700 12px/1.1 var(--display); letter-spacing: 0.12em; text-transform: uppercase; color: var(--molten); }
-.tx-rule span { font-size: 14.5px; line-height: 1.4; color: #f0e3d8; }
+.tx-rule { margin-top: 12px; padding: 11px 6px 10px; text-align: center; border-bottom: 1px solid rgba(255, 184, 113, 0.18); display: grid; gap: 6px; }
+.tx-rule-head { display: flex; align-items: center; gap: 8px; font: 700 11px/1 var(--display); letter-spacing: 0.16em; text-transform: uppercase; color: var(--molten); }
+.tx-rule-head::before, .tx-rule-head::after { content: ''; flex: 1; height: 1px; background: linear-gradient(90deg, transparent, rgba(255, 184, 113, 0.45)); }
+.tx-rule-head::after { background: linear-gradient(90deg, rgba(255, 184, 113, 0.45), transparent); }
+.tx-mini-hex { width: 7px; height: 8px; flex: none; clip-path: polygon(50% 0, 100% 25%, 100% 75%, 50% 100%, 0 75%, 0 25%); background: linear-gradient(160deg, #fff0cf, var(--ember)); }
+.tx-rule span { font-size: 14.5px; line-height: 1.44; color: #f5e9df; text-wrap: balance; }
 
 @media (max-width: 760px) and (orientation: portrait) {
   #panel { align-items: flex-end; padding: 0; background: linear-gradient(0deg, rgba(8, 5, 5, 0.97) 38%, rgba(8, 5, 5, 0.72) 62%, rgba(8, 5, 5, 0) 86%); }
@@ -275,7 +278,7 @@ body:has(#draw:not([hidden])) #caption { opacity: 0; }
   .card.tactics .lesson p { font-size: 14.5px; line-height: 1.4; }
   .card.tactics .lesson .note { min-height: 36px; margin-top: 6px; font-size: 14.5px; }
   .tx-head { margin-bottom: 6px; padding-bottom: 6px; }
-  .tx-rule { margin-top: 6px; padding: 7px 10px; }
+  .tx-rule { margin-top: 6px; padding: 7px 4px 6px; gap: 4px; }
   .tx-rule span { font-size: 13px; line-height: 1.35; }
   .card.tactics .nav { padding-top: 10px; }
   .card.tactics .nav .btn, .card.tactics .nav .btn.hot { min-height: 44px; font-size: 15.5px; }
@@ -317,7 +320,7 @@ body:has(#draw:not([hidden])) #caption { opacity: 0; }
   .rail { grid-template-columns: repeat(8, 1fr); margin-bottom: 8px; }
   .tx-rail { grid-template-columns: repeat(7, 1fr); margin-bottom: 6px; }
   .tx-head { margin-bottom: 6px; padding-bottom: 6px; }
-  .tx-rule { margin-top: 6px; padding: 7px 10px; }
+  .tx-rule { margin-top: 6px; padding: 6px 4px; gap: 4px; }
   .tx-rule span { font-size: 13px; }
   .rail span { display: none; }
   .rail button { justify-content: center; }

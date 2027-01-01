@@ -36,26 +36,71 @@ interface Beat extends BeatTiming {
   tilt: number
 }
 
-interface Spark {
+/** Razor-sharp forged-steel velocity spark streak. */
+interface Streak {
   x: number
   y: number
   vx: number
   vy: number
-  size: number
+  width: number
+  tail: number
+  life: number
+  age: number
+  pearl: boolean
+  twinkle: number
+}
+
+/** Tumbling angular obsidian/basalt rock shard with glowing fractured rim. */
+interface Shard {
+  x: number
+  y: number
+  vx: number
+  vy: number
+  rot: number
+  vrot: number
+  pts: readonly (readonly [number, number])[]
   life: number
   age: number
   pearl: boolean
 }
 
-interface Ring {
+/** Jagged lava fracture line radiating briefly from heavy impacts. */
+interface Crack {
+  segs: readonly (readonly [number, number])[]
+  age: number
+  life: number
+  width: number
+  pearl: boolean
+}
+
+/** 3D-tumbling glowing ember ash flake rising in thermal updraft. */
+interface Ash {
   x: number
   y: number
-  r: number
-  maxR: number
+  vx: number
+  vy: number
+  sway: number
+  freq: number
+  phase: number
+  flip: number
+  vflip: number
+  rot: number
+  sz: number
+  life: number
+  age: number
+  pearl: boolean
+  emberness: number
+}
+
+/** Sharp horizontal anamorphic forge flare on climax / accent strikes. */
+interface Flare {
+  x: number
+  y: number
+  w: number
+  h: number
   age: number
   life: number
   pearl: boolean
-  big: boolean
 }
 
 function buildBeats(text: string): string[] {
@@ -174,7 +219,6 @@ export function alignBeats(text: string, duration: number, delay: number, envelo
       return { beats: out, speechEnd: delay + end }
     }
 
-    // Island count differs from punctuation phrases: still use exact real voiced start & end bounds
     const span = Math.max(0.55, end - start)
     const ws = words.map((w) => wordWeight(w) + pauseAfter(w))
     const total = ws.reduce((a, b) => a + b, 0)
@@ -189,7 +233,6 @@ export function alignBeats(text: string, duration: number, delay: number, envelo
     return { beats: out, speechEnd: delay + end }
   }
 
-  // Fallback when playing via HTMLAudioElement without decoded PCM (autoplay greeting)
   const lead = 0.24
   const tail = 1.05
   const speechSpan = Math.max(0.9, duration - lead - tail)
@@ -256,19 +299,23 @@ function pickPositions(count: number, narrow: boolean): { x: number; y: number; 
 const MAX_VISIBLE = 4
 
 /**
- * Letter-by-letter forged runes (Buchstaben-Feuersturm) in Uncial Antiqua synchronized to the real
- * voice loudness envelope and speech pauses:
- * - Onyx (male) in volcanic ember; Pearl (female) in luminous ivory-amber.
- * - Live `--v` loudness modulation lets active runes breathe and glow with the speaker's voice.
- * - Canvas particles and rAF loop run only while a caption is active (0% idle CPU).
+ * Letter-by-letter forged runes (Runen-Schmiede) in Uncial Antiqua synchronized to the real
+ * voice loudness envelope and speech pauses, paired with Amboss-Inferno FX:
+ * - Forged-steel velocity streaks on every rune strike
+ * - Tumbling obsidian/basalt shards, jagged lava cracks, and horizontal forge flare on accent/climax hits
+ * - 3D-tumbling ember ash flakes drifting upward in the afterglow
+ * Canvas particles and rAF loop run only while a caption or particle is active (0% idle CPU).
  */
 export class Caption {
   private readonly flash: HTMLDivElement
   private readonly fxCanvas: HTMLCanvasElement
   private readonly ctx2d: CanvasRenderingContext2D | null
   private readonly field: HTMLDivElement
-  private readonly sparks: Spark[] = []
-  private readonly rings: Ring[] = []
+  private readonly streaks: Streak[] = []
+  private readonly shards: Shard[] = []
+  private readonly cracks: Crack[] = []
+  private readonly ashes: Ash[] = []
+  private readonly flares: Flare[] = []
   private readonly charTimers: ReturnType<typeof setTimeout>[] = []
   private gen = 0
   private raf = 0
@@ -287,7 +334,7 @@ export class Caption {
     this.ctx2d = this.fxCanvas.getContext('2d')
     this.field = document.createElement('div')
     this.field.className = 'cap-field'
-    this.root.replaceChildren(this.flash, this.fxCanvas, this.field)
+    this.root.replaceChildren(this.flash, this.field, this.fxCanvas)
   }
 
   private clearCharTimers(): void {
@@ -423,7 +470,7 @@ export class Caption {
             ch.classList.add('in')
             if (ci === 0 || ci === chars.length - 1) {
               const cr = ch.getBoundingClientRect()
-              this.spawnBurst(cr.left + cr.width / 2, cr.top + cr.height / 2, pearl, big && ci === chars.length - 1)
+              this.spawnAnvilInferno(cr.left + cr.width / 2, cr.top + cr.height / 2, pearl, big && ci === chars.length - 1)
             }
           }, Math.round(ci * stepMs))
           this.charTimers.push(tm)
@@ -483,24 +530,96 @@ export class Caption {
     this.ctx2d?.setTransform(dpr, 0, 0, dpr, 0, 0)
   }
 
-  private spawnBurst(x: number, y: number, pearl: boolean, big: boolean): void {
+  /** Amboss-Inferno combo: forged-steel streaks + basalt shards & cracks on big hits + rising ember ash. */
+  private spawnAnvilInferno(x: number, y: number, pearl: boolean, big: boolean): void {
     if (!this.ctx2d) return
-    this.rings.push({ x, y, r: 8, maxR: big ? 175 : 85, age: 0, life: big ? 0.5 : 0.32, pearl, big })
-    const count = big ? 28 : 10
-    for (let i = 0; i < count; i++) {
+
+    // 1. Razor-sharp forged-steel velocity streaks
+    const streakCount = big ? 24 : 9
+    for (let i = 0; i < streakCount; i++) {
       const a = Math.random() * Math.PI * 2
-      const spd = (big ? 115 : 62) + Math.random() * (big ? 260 : 130)
-      this.sparks.push({
-        x: x + (Math.random() - 0.5) * 32,
-        y: y + (Math.random() - 0.5) * 14,
+      const spd = (big ? 230 : 135) + Math.random() * (big ? 480 : 250)
+      this.streaks.push({
+        x: x + (Math.random() - 0.5) * 16,
+        y: y + (Math.random() - 0.5) * 12,
         vx: Math.cos(a) * spd,
-        vy: Math.sin(a) * spd - (big ? 65 : 28),
-        size: (big ? 2.3 : 1.4) + Math.random() * (big ? 3.8 : 2.1),
-        life: 0.46 + Math.random() * 0.7,
+        vy: Math.sin(a) * spd - (big ? 125 : 70),
+        width: (big ? 1.5 : 1.0) + Math.random() * 1.3,
+        tail: 0.044 + Math.random() * 0.038,
+        life: 0.34 + Math.random() * 0.46,
         age: 0,
         pearl,
+        twinkle: Math.random() * 12,
       })
     }
+
+    // 2. Heavy impacts: horizontal anamorphic forge flare + tumbling obsidian shards + jagged lava cracks
+    if (big) {
+      this.flares.push({ x, y, w: 250, h: 9.5, age: 0, life: 0.28, pearl })
+
+      const shardCount = 10
+      for (let i = 0; i < shardCount; i++) {
+        const a = Math.random() * Math.PI * 2
+        const spd = 115 + Math.random() * 255
+        const verts = 4 + (Math.random() < 0.45 ? 1 : 0)
+        const sz = 4.2 + Math.random() * 5.8
+        const pts: [number, number][] = []
+        for (let k = 0; k < verts; k++) {
+          const va = (k / verts) * Math.PI * 2 + (Math.random() - 0.5) * 0.5
+          const vr = sz * (0.55 + Math.random() * 0.65)
+          pts.push([Math.cos(va) * vr, Math.sin(va) * vr])
+        }
+        this.shards.push({
+          x,
+          y,
+          vx: Math.cos(a) * spd,
+          vy: Math.sin(a) * spd - 105,
+          rot: Math.random() * Math.PI * 2,
+          vrot: (Math.random() - 0.5) * 14,
+          pts,
+          life: 0.52 + Math.random() * 0.56,
+          age: 0,
+          pearl,
+        })
+      }
+
+      const crackBranches = 5
+      for (let b = 0; b < crackBranches; b++) {
+        const a = (b / crackBranches) * Math.PI * 2 + (Math.random() - 0.5) * 0.6
+        const len = 85 + Math.random() * 60
+        const segs: [number, number][] = [[x, y]]
+        const steps = 4
+        for (let s = 1; s <= steps; s++) {
+          const t = s / steps
+          const jitter = (Math.random() - 0.5) * 20
+          segs.push([x + Math.cos(a) * len * t - Math.sin(a) * jitter, y + Math.sin(a) * len * t + Math.cos(a) * jitter])
+        }
+        this.cracks.push({ segs, age: 0, life: 0.34, width: 2.3, pearl })
+      }
+    }
+
+    // 3. Organic 3D-tumbling ember ash flakes drifting upward in thermal turbulence
+    const ashCount = big ? 11 : 3
+    for (let i = 0; i < ashCount; i++) {
+      this.ashes.push({
+        x: x + (Math.random() - 0.5) * (big ? 60 : 26),
+        y: y + (Math.random() - 0.5) * 20,
+        vx: (Math.random() - 0.5) * 52,
+        vy: -(38 + Math.random() * (big ? 105 : 62)),
+        sway: 16 + Math.random() * 32,
+        freq: 2.2 + Math.random() * 3.4,
+        phase: Math.random() * Math.PI * 2,
+        flip: Math.random() * Math.PI * 2,
+        vflip: (Math.random() < 0.5 ? -1 : 1) * (4 + Math.random() * 7),
+        rot: Math.random() * Math.PI * 2,
+        sz: (big ? 4.2 : 2.8) + Math.random() * 4.8,
+        life: 0.85 + Math.random() * 1.05,
+        age: 0,
+        pearl,
+        emberness: 0.55 + Math.random() * 0.45,
+      })
+    }
+
     if (!this.fxRaf) {
       this.fxLast = performance.now()
       this.fxRaf = requestAnimationFrame(this.drawFx)
@@ -515,54 +634,174 @@ export class Caption {
     this.fxLast = now
     ctx.clearRect(0, 0, innerWidth, innerHeight)
 
-    for (let i = this.rings.length - 1; i >= 0; i--) {
-      const rg = this.rings[i]!
-      rg.age += dt
-      if (rg.age >= rg.life) {
-        this.rings.splice(i, 1)
+    // Additive forge layer: horizontal flares, forged-steel streaks, volcanic cracks
+    ctx.save()
+    ctx.globalCompositeOperation = 'lighter'
+
+    for (let i = this.flares.length - 1; i >= 0; i--) {
+      const f = this.flares[i]!
+      f.age += dt
+      if (f.age >= f.life) {
+        this.flares.splice(i, 1)
         continue
       }
-      const u = rg.age / rg.life
-      const rad = rg.r + (rg.maxR - rg.r) * (1 - (1 - u) ** 3)
-      ctx.globalAlpha = (1 - u) * (rg.big ? 0.65 : 0.38)
-      ctx.strokeStyle = rg.pearl ? '#ffe8cf' : '#ff8c38'
-      ctx.lineWidth = (rg.big ? 4.0 : 2.0) * (1 - u) + 0.5
+      const u = f.age / f.life
+      const w = f.w * (0.45 + 0.85 * Math.sin(u * Math.PI * 0.65))
+      const h = Math.max(0.8, f.h * (1 - u))
+      const alpha = (1 - u) * (1 - u)
+      const g = ctx.createLinearGradient(f.x - w, f.y, f.x + w, f.y)
+      if (f.pearl) {
+        g.addColorStop(0, 'rgba(255,235,210,0)')
+        g.addColorStop(0.45, `rgba(255,244,230,${alpha * 0.7})`)
+        g.addColorStop(0.5, `rgba(255,255,255,${alpha})`)
+        g.addColorStop(0.55, `rgba(255,244,230,${alpha * 0.7})`)
+        g.addColorStop(1, 'rgba(255,235,210,0)')
+      } else {
+        g.addColorStop(0, 'rgba(255,90,15,0)')
+        g.addColorStop(0.42, `rgba(255,140,42,${alpha * 0.75})`)
+        g.addColorStop(0.5, `rgba(255,250,224,${alpha})`)
+        g.addColorStop(0.58, `rgba(255,140,42,${alpha * 0.75})`)
+        g.addColorStop(1, 'rgba(255,90,15,0)')
+      }
+      ctx.fillStyle = g
       ctx.beginPath()
-      ctx.arc(rg.x, rg.y, rad, 0, Math.PI * 2)
-      ctx.stroke()
+      ctx.ellipse(f.x, f.y, w, h, 0, 0, Math.PI * 2)
+      ctx.fill()
     }
 
-    for (let i = this.sparks.length - 1; i >= 0; i--) {
-      const p = this.sparks[i]!
+    ctx.lineCap = 'round'
+    for (let i = this.streaks.length - 1; i >= 0; i--) {
+      const p = this.streaks[i]!
       p.age += dt
       if (p.age >= p.life) {
-        this.sparks.splice(i, 1)
+        this.streaks.splice(i, 1)
         continue
       }
       p.x += p.vx * dt
       p.y += p.vy * dt
-      p.vx *= Math.exp(-dt * 1.5)
-      p.vy -= 26 * dt
+      p.vx *= Math.exp(-dt * 2.1)
+      p.vy = p.vy * Math.exp(-dt * 1.4) + 520 * dt
       const u = 1 - p.age / p.life
-      ctx.globalAlpha = Math.min(1, p.age * 10) * u * u
-      const g = ctx.createRadialGradient(p.x, p.y, 0, p.x, p.y, p.size * 2.4)
+      const flick = 0.72 + 0.28 * Math.sin(p.age * 42 + p.twinkle)
+      const tx = p.x - p.vx * p.tail
+      const ty = p.y - p.vy * p.tail
+      const g = ctx.createLinearGradient(tx, ty, p.x, p.y)
       if (p.pearl) {
-        g.addColorStop(0, '#ffffff')
-        g.addColorStop(0.45, '#ffe0b8')
-        g.addColorStop(1, 'rgba(220,140,80,0)')
+        g.addColorStop(0, 'rgba(220,145,85,0)')
+        g.addColorStop(0.55, `rgba(255,222,185,${u * 0.75 * flick})`)
+        g.addColorStop(1, `rgba(255,255,255,${u * flick})`)
       } else {
-        g.addColorStop(0, '#fff7d6')
-        g.addColorStop(0.4, '#ff7d26')
-        g.addColorStop(1, 'rgba(200,30,5,0)')
+        g.addColorStop(0, 'rgba(180,25,4,0)')
+        g.addColorStop(0.5, `rgba(255,105,22,${u * 0.85 * flick})`)
+        g.addColorStop(1, `rgba(255,248,210,${u * flick})`)
       }
-      ctx.fillStyle = g
+      ctx.strokeStyle = g
+      ctx.lineWidth = p.width * (0.45 + 0.65 * u)
       ctx.beginPath()
-      ctx.arc(p.x, p.y, p.size * 2.4, 0, Math.PI * 2)
-      ctx.fill()
+      ctx.moveTo(tx, ty)
+      ctx.lineTo(p.x, p.y)
+      ctx.stroke()
     }
-    ctx.globalAlpha = 1
 
-    if (this.rings.length || this.sparks.length) this.fxRaf = requestAnimationFrame(this.drawFx)
-    else this.fxRaf = 0
+    ctx.lineJoin = 'miter'
+    for (let i = this.cracks.length - 1; i >= 0; i--) {
+      const b = this.cracks[i]!
+      b.age += dt
+      if (b.age >= b.life) {
+        this.cracks.splice(i, 1)
+        continue
+      }
+      const u = 1 - b.age / b.life
+      ctx.beginPath()
+      for (let k = 0; k < b.segs.length; k++) {
+        const [sx, sy] = b.segs[k]!
+        if (k === 0) ctx.moveTo(sx, sy)
+        else ctx.lineTo(sx, sy)
+      }
+      ctx.strokeStyle = b.pearl ? `rgba(255,215,170,${u * 0.55})` : `rgba(255,82,16,${u * 0.65})`
+      ctx.lineWidth = b.width * 3.0 * u
+      ctx.stroke()
+      ctx.strokeStyle = b.pearl ? `rgba(255,255,255,${u})` : `rgba(255,246,214,${u})`
+      ctx.lineWidth = Math.max(0.7, b.width * u)
+      ctx.stroke()
+    }
+    ctx.restore()
+
+    // Physical layer: tumbling obsidian/basalt shards & glowing ember ash flakes
+    for (let i = this.shards.length - 1; i >= 0; i--) {
+      const s = this.shards[i]!
+      s.age += dt
+      if (s.age >= s.life) {
+        this.shards.splice(i, 1)
+        continue
+      }
+      s.x += s.vx * dt
+      s.y += s.vy * dt
+      s.vx *= Math.exp(-dt * 1.1)
+      s.vy += 460 * dt
+      s.rot += s.vrot * dt
+      const u = 1 - s.age / s.life
+      ctx.save()
+      ctx.translate(s.x, s.y)
+      ctx.rotate(s.rot)
+      ctx.globalAlpha = Math.min(1, u * 1.5)
+      ctx.beginPath()
+      for (let k = 0; k < s.pts.length; k++) {
+        const [px, py] = s.pts[k]!
+        if (k === 0) ctx.moveTo(px, py)
+        else ctx.lineTo(px, py)
+      }
+      ctx.closePath()
+      ctx.fillStyle = s.pearl ? '#2b201b' : '#160d0b'
+      ctx.fill()
+      ctx.strokeStyle = s.pearl
+        ? `rgba(255,232,202,${0.35 + 0.65 * u})`
+        : `rgba(255,${Math.round(90 + 115 * u)},${Math.round(18 + 60 * u)},${0.4 + 0.6 * u})`
+      ctx.lineWidth = 1.4
+      ctx.stroke()
+      ctx.restore()
+    }
+
+    for (let i = this.ashes.length - 1; i >= 0; i--) {
+      const a = this.ashes[i]!
+      a.age += dt
+      if (a.age >= a.life) {
+        this.ashes.splice(i, 1)
+        continue
+      }
+      const swayV = Math.cos(a.age * a.freq + a.phase) * a.sway
+      a.x += (a.vx + swayV) * dt
+      a.y += a.vy * dt
+      a.vx *= Math.exp(-dt * 1.8)
+      a.flip += a.vflip * dt
+      a.rot += dt * 1.6
+      const u = 1 - a.age / a.life
+      const cosF = Math.cos(a.flip)
+      const hot = (0.5 + 0.5 * Math.sin(a.age * 9 + a.phase)) * a.emberness * u
+      ctx.save()
+      ctx.translate(a.x, a.y)
+      ctx.rotate(a.rot)
+      ctx.scale(1, Math.max(0.18, Math.abs(cosF)))
+      ctx.globalAlpha = Math.min(1, a.age * 6) * u
+      ctx.beginPath()
+      ctx.moveTo(-a.sz, -a.sz * 0.25)
+      ctx.lineTo(a.sz * 0.2, -a.sz * 0.65)
+      ctx.lineTo(a.sz, a.sz * 0.15)
+      ctx.lineTo(-a.sz * 0.15, a.sz * 0.6)
+      ctx.closePath()
+      if (a.pearl) {
+        ctx.fillStyle = hot > 0.32 ? `rgba(255,240,218,${0.8 + hot * 0.2})` : '#3b2e28'
+      } else {
+        ctx.fillStyle = hot > 0.28 ? `rgb(255,${Math.round(95 + hot * 135)},${Math.round(20 + hot * 80)})` : '#26140f'
+      }
+      ctx.fill()
+      ctx.restore()
+    }
+
+    if (this.streaks.length || this.shards.length || this.cracks.length || this.ashes.length || this.flares.length) {
+      this.fxRaf = requestAnimationFrame(this.drawFx)
+    } else {
+      this.fxRaf = 0
+    }
   }
 }
