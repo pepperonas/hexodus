@@ -550,6 +550,44 @@ Object.assign(tests, {
     assert.equal(await p.evaluate(() => window.__hexodus.match().hinting), false)
     assert.equal(await p.evaluate(() => window.__hexodus.match().hint), null)
   },
+
+  async timedPlay() {
+    const p = await open()
+    await p.click('text=Zu zweit hier')
+    await p.click('button:has-text("5+3")')
+    await p.click('text=Spiel starten')
+    await ready(p)
+    // Both HUD clocks are visible and start at 5:00 (not ticking before move 1)
+    assert.equal(await p.locator('#me .clk-val').textContent(), '5:00')
+    assert.equal(await p.locator('#foe .clk-val').textContent(), '5:00')
+    // Make move 1 -> opponent's clock starts ticking down below 5:00
+    await p.evaluate(() => {
+      const m = window.__hexodus.match()
+      const mv = m.opts?.length ? m.opts[0].move : null
+      if (mv === null) m.key({ cursor: 0 })
+    })
+    await p.evaluate(() => {
+      const m = window.__hexodus.match()
+      const cells = m.game.board
+      for (let c = 0; c < 61; c++) {
+        if (cells[c] === m.me) {
+          m.tapCell({ cell: c, x: 0, z: 0 })
+          if (m.opts.length) {
+            m.commit(m.opts[0])
+            break
+          }
+        }
+      }
+    })
+    await until(p, () => {
+      const c = window.__hexodus.match().clock
+      return c && c.running === 2 && c.ms[2] < 299_400
+    })
+    const clk = await p.evaluate(() => window.__hexodus.match().clock)
+    assert.equal(clk.preset, 'blitz')
+    assert.equal(clk.ms[1], 300_000, 'Black keeps full 5:00 on move 1')
+    assert.ok(clk.ms[2] < 299_400, 'White clock ticks down after move 1')
+  },
 })
 
 let bad = 0

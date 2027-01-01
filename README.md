@@ -1,16 +1,16 @@
 # Hexodus
 
-[![Version](https://img.shields.io/badge/version-v0.4.2-ff7a2f?style=flat-square&labelColor=140e0d)](https://github.com/pepperonas/hexodus/releases)
+[![Version](https://img.shields.io/badge/version-v0.5.0-ff7a2f?style=flat-square&labelColor=140e0d)](https://github.com/pepperonas/hexodus/releases)
 [![Live](https://img.shields.io/badge/live-hexodus.celox.io-ffb871?style=flat-square&labelColor=140e0d)](https://hexodus.celox.io)
-[![Lines of Code](https://img.shields.io/badge/LoC-10.6k%20prod%20%C2%B7%2012.5k%20total-d96524?style=flat-square&labelColor=140e0d)](#entwickeln)
-[![Unit Tests](https://img.shields.io/badge/unit%20tests-60%20passing%20(8%20suites)-2f6b45?style=flat-square&labelColor=140e0d)](#entwickeln)
-[![E2E Tests](https://img.shields.io/badge/e2e-17%20browser%20flows-2f6b45?style=flat-square&labelColor=140e0d)](#entwickeln)
+[![Lines of Code](https://img.shields.io/badge/LoC-11.2k%20prod%20%C2%B7%2013.3k%20total-d96524?style=flat-square&labelColor=140e0d)](#entwickeln)
+[![Unit Tests](https://img.shields.io/badge/unit%20tests-65%20passing%20(10%20suites)-2f6b45?style=flat-square&labelColor=140e0d)](#entwickeln)
+[![E2E Tests](https://img.shields.io/badge/e2e-18%20browser%20flows-2f6b45?style=flat-square&labelColor=140e0d)](#entwickeln)
 [![AI Engine](https://img.shields.io/badge/KI-Negamax%20%C2%B7%20%CE%B1--%CE%B2%20%C2%B7%201M%20TT-8a3a18?style=flat-square&labelColor=140e0d)](#wie-die-ki-den-besten-zug-findet)
 [![Stack](https://img.shields.io/badge/stack-Three.js%20%C2%B7%20TypeScript%20%C2%B7%20Node-4a3832?style=flat-square&labelColor=140e0d)](#entwickeln)
 [![PWA](https://img.shields.io/badge/PWA-offline%20ready-6a4b3e?style=flat-square&labelColor=140e0d)](https://hexodus.celox.io)
 
 Kugel-Duell auf einem sechseckigen Obsidianbrett über einem Lava-Abgrund. Wer zuerst sechs gegnerische Kugeln vom Brett schiebt, gewinnt.
-**Live: https://hexodus.celox.io** · v0.4.2 (SemVer 2.0.0) · Three.js, TypeScript, Node.
+**Live: https://hexodus.celox.io** · v0.5.0 (SemVer 2.0.0) · Three.js, TypeScript, Node.
 
 [![Hexodus – Jetzt live spielen](docs/hexodus.jpg)](https://hexodus.celox.io)
 
@@ -27,6 +27,7 @@ Kugel-Duell auf einem sechseckigen Obsidianbrett über einem Lava-Abgrund. Wer z
 - **Online gegen einen Freund:** Link oder sechsstelligen Code schicken, kein Konto. Der Server prüft jeden Zug. Nach einem Abbruch oder Neuladen geht die Partie weiter; ist der Gegner drei Minuten weg, kann man den Sieg beanspruchen. Revanche.
 - **Das Los entscheidet, wer beginnt:** In jeder neuen Partie, auch bei einer Revanche, wird ausgelost, wer Onyx bekommt und damit den ersten Zug hat. Online lost der Server.
 - **Zug zurück, auch online:** Dort wird der Gegner gefragt. Erlaubt er es, stehen beide Bretter wieder vor deinem letzten Zug (hat er schon geantwortet, geht sein Zug mit zurück). Lehnt er ab, ist die nächste Anfrage erst nach einem weiteren Zug möglich; zieht einer weiter, ist sie erledigt.
+- **Zeitspiel (Schachuhr mit Fischer-Inkrement):** Optional in allen drei Modi (KI, lokal, online) wählbar – `2+1`, `5+3`, `10+5` oder `15+10`. Die Uhr startet fair nach dem 1. Zug, pausiert während Roll- und Sturz-Animationen (online server-autoritativ mit Animations-Grace-Pause), passt die KI-Bedenkzeit dynamisch an und schaltet unter 20 s auf Zehntelsekunden mit Zeitnot-Puls und dezentem Basalt-Tick unter 10 s.
 - **Zwei Aufstellungen:** Blüten (Turnierstandard) und klassisch.
 - **Anleitung** in acht kurzen Filmen auf dem echten Brett (Ziel, Aufstellung, Ziehen, Seitwärts, Schieben, was nicht geht, Steuerung, Tipps), danach vier Aufgaben zum Selbermachen. Hält man „Anleitung“ im Hauptmenü drei Sekunden gedrückt, öffnet sich der geheime **Meister-Kodex** mit sieben animierten Taktik-Kapiteln auf dem 3D-Brett.
 - **Weiterspielen:** Die zuletzt angefangene Partie gegen die KI oder zu zweit an einem Gerät wartet im Menü, auch nach dem Schließen der Seite.
@@ -158,21 +159,21 @@ Alle 350 MP3-Dateien unter `client/public/voices/` werden von `tools/generate-vo
 
 | Bereich | Dateien | Zeilen (LoC) | Inhalt |
 |---|---:|---:|---|
-| `client/src/` | 39 | 9.069 | 3D-Szene, Shader, Physik, Audio, UI, Boot, Web Worker |
-| `shared/` | 9 | 936 | Spielregeln, Zuggenerator, KI-Engine, Protokoll |
-| `server/` | 6 | 550 | WebSocket-Räume, Zugprüfung, CSP, Live-Server |
-| **Produktivcode gesamt** | **54** | **10.555** | |
-| `tests/` | 8 | 995 | **60 Unit-Tests** (Regeln, KI, Physik, Auswahl, Server, Protokoll, Boot/SemVer, Stimmen) |
-| `e2e/` | 3 | 653 | **17 E2E-Browser-Abläufe** (Playwright) |
+| `client/src/` | 39 | 9.518 | 3D-Szene, Shader, Vulkan-Nebel, Physik, Audio, UI, Uhren, Boot, Web Worker |
+| `shared/` | 10 | 1.002 | Spielregeln, Zuggenerator, Schachuhr, KI-Engine, Protokoll |
+| `server/` | 6 | 646 | WebSocket-Räume, Zugprüfung, Server-Uhren, CSP, Live-Server |
+| **Produktivcode gesamt** | **55** | **11.166** | |
+| `tests/` | 10 | 1.132 | **65 Unit-Tests** (Regeln, KI, Physik, Auswahl, Schachuhr, Server, Protokoll, Boot/SemVer, Stimmen, Lava-Splash) |
+| `e2e/` | 3 | 691 | **18 E2E-Browser-Abläufe** (Playwright) |
 | `tools/` | 7 | 331 | Build-Plugins, Boot-HTML, Icons, OG-Renderer, KI-Arena |
-| **Repository gesamt** | **72** | **12.534** | |
+| **Repository gesamt** | **74** | **13.299** | |
 
 ```bash
 npm install
 npm run dev                          # Seite auf http://localhost:5173
 npm run build && npm run server      # Seite und Server auf http://127.0.0.1:4289
 npm test && npm run typecheck
-npm run build && npm run build:server && npm run e2e   # siebzehn Abläufe im echten Browser
+npm run build && npm run build:server && npm run e2e   # achtzehn Abläufe im echten Browser
 npm run icons                        # Icons neu zeichnen
 deploy/deploy.sh                     # ausrollen (nur sauberer main == origin/main)
 ```

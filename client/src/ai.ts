@@ -26,12 +26,12 @@ export class Ai {
     this.worker.postMessage(m)
   }
   /** Resolves with the move, never before `atLeast` ms; never at all if cancelled. */
-  move(g: Game, level: Asked, atLeast: number): Promise<number> {
+  move(g: Game, level: Asked, atLeast: number, ms?: number): Promise<number> {
     const id = ++this.id
     const t = performance.now()
     return new Promise((ok) => {
       this.done = (m) => setTimeout(() => id === this.id && ok(m), Math.max(0, atLeast - (performance.now() - t)))
-      this.post({ t: 'move', id, layout: g.layout, moves: [...g.moves], level })
+      this.post(ms !== undefined ? { t: 'move', id, layout: g.layout, moves: [...g.moves], level, ms } : { t: 'move', id, layout: g.layout, moves: [...g.moves], level })
     })
   }
   ponder(g: Game): void {

@@ -215,6 +215,12 @@ export class Sound implements StageSound {
     s.stop(t + 0.25)
   }
 
+  /** Subtle volcanic basalt tick during the final 10 seconds of a timed turn. */
+  clockTick(urgent: boolean): void {
+    if (!this.ctx) return
+    this.modalPing(urgent ? 1220 : 920, 12, urgent ? 0.36 : 0.24, 0, 0, 0.08)
+    this.hiss(170, 1.4, urgent ? 0.14 : 0.09, 0.04, { to: 85, wet: 0.08 })
+  }
   hit(k: number, x: number): void {
     if (!this.ctx) return
     // Vulkan-Basalt & Tiefen-Stein: heavy textured rock impact + subtle modal stone body + basalt grit scatter

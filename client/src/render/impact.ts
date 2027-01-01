@@ -1,4 +1,6 @@
 import * as THREE from 'three'
+import type { Drops } from './fx.ts'
+import { SplashSheet } from './splash.ts'
 import { LAVA_Y } from './coords.ts'
 import { COLD, HEAT, shared } from './glsl.ts'
 import { LAKE_UV, type LavaSim } from './lava.ts'
@@ -15,9 +17,11 @@ export class Crown {
   readonly group = new THREE.Group()
   private readonly u = { uAge: { value: -1 }, uAt: { value: new THREE.Vector3() }, uSeed: { value: 0 }, uLean: { value: new THREE.Vector2() } }
 
-  constructor() {
-    const make = (jet: boolean, w: number, h: number) => {
-      const m = new THREE.Mesh(new THREE.PlaneGeometry(1, 1, w, h), new THREE.ShaderMaterial({
+  private readonly sheet = new SplashSheet()
+
+  constructor(private readonly drops: Drops) {
+    const make = (jet: boolean) => {
+      const m = new THREE.Mesh(jet ? new THREE.PlaneGeometry(1, 1, 44, 44) : this.sheet.geometry, new THREE.ShaderMaterial({
         side: THREE.DoubleSide,
         uniforms: { ...shared, ...this.u },
         vertexShader: /* glsl */ `uniform float uAge, uSeed; uniform vec3 uAt; uniform vec2 uLean; uniform sampler2D uNoise; varying vec3 vP; varying float vH, vN; varying vec2 vQ;
@@ -25,32 +29,24 @@ export class Crown {
             float a = uv.x * 6.2831853, h = uv.y;
             vec2 e = vec2(cos(a), sin(a));
             vec4 n = textureLod(uNoise, e * 0.11 + uSeed, 0.0);
-            vec4 fine = textureLod(uNoise, e * 0.42 + uSeed * 1.7, 0.0);
             vec3 p; float t;
             ${jet
               ? `t = max(0.0, uAge - ${JET});
             float top = max(0.0, 5.4 * t - 4.9 * t * t);
             float stands = smoothstep(0.0, 0.3, top);
             float r = mix(0.52, 0.11, smoothstep(0.0, 0.5, h)) * mix(1.55, 1.0, smoothstep(0.0, 0.25, t));
-            r += 0.13 * exp(-pow((h - 0.9) / 0.075, 2.0)) * smoothstep(0.1, 0.35, t);
-            r *= 1.0 - 0.8 * exp(-pow((h - 0.77) / 0.06, 2.0)) * smoothstep(0.36, 0.6, t);
+            r += 0.13 * exp(-pow(abs(h - 0.9) / 0.075, 2.0)) * smoothstep(0.1, 0.35, t);
+            r *= 1.0 - 0.97 * exp(-pow(abs(h - 0.77) / 0.06, 2.0)) * smoothstep(0.29, 0.52, t);
+            // The detached tip is now a ballistic drop. Pull the neck back into the jet.
+            float pinch = smoothstep(0.47, 0.55, t);
+            r *= 1.0 - pinch * smoothstep(0.68, 0.81, h);
+            h -= pinch * max(0.0, h - 0.72);
             r *= sqrt(max(0.0, 1.0 - pow(max(0.0, h - 0.93) / 0.07, 2.0)));
             r *= 0.86 + 0.32 * textureLod(uNoise, vec2(h * 0.5 - t * 0.35, uSeed) + e * 0.05, 0.0).g;
             p = vec3(e.x * r, h * (top + 0.45) - 0.45 - 0.5 * (1.0 - stands), e.y * r);
             p.xz += uLean * h * h * top * 0.16;`
-              : `t = uAge;
-            float finger = pow(0.5 + 0.5 * sin(a * 15.0 + n.g * 16.0), 2.0) * (0.45 + fine.r);
-            float tall = 0.6 + 0.68 * n.r + 0.56 * finger * smoothstep(0.05, 0.3, t);
-            float top = max(0.0, 4.6 * t - 4.9 * t * t) * tall;
-            float r = 0.48 + 1.15 * sqrt(t) + (n.b - 0.5) * 0.58 * t + (fine.b - 0.5) * 0.14 * h;
-            // the sheet stands steep, opens outwards and curls over at its lip
-            r += h * h * top * 0.55 - sin(h * 3.14159) * 0.12 * top;
-            // thick melt is lumpy
-            r += (textureLod(uNoise, vec2(uv.x * 2.0, h * 0.4 - t * 0.3) + uSeed, 0.0).g - 0.5) * 0.18 * smoothstep(0.0, 0.2, t);
-            float lip = smoothstep(0.75, 1.0, h) * smoothstep(0.25, 0.7, t);
-            p = vec3(e.x * (r + lip * 0.24), h * (top + 0.65) - 0.65 - lip * 0.18 * top, e.y * (r + lip * 0.24));
-            p.xz += uLean * h * top * 0.22;`}
-            vH = h; vN = n.a; vQ = ${jet ? 'vec2(uv.x * 0.7, h * top * 0.55 - t * 0.2)' : 'vec2(uv.x * 3.0, h * top * 0.5)'};
+              : `p = position; t = uAge;`}
+            vH = h; vN = n.a; vQ = ${jet ? 'vec2(uv.x * 0.7, h * top * 0.55 - t * 0.2)' : 'vec2(uv.x * 3.0, h * 0.51 + p.y * 0.31 - t * 0.21) + e * (length(p.xz) * 0.18 + 0.075 * n.a)'};
             vP = uAt + p;
             gl_Position = uAge < 0.0 ? vec4(2.0, 2.0, 2.0, 1.0) : projectionMatrix * viewMatrix * vec4(vP, 1.0);
           }`,
@@ -59,19 +55,21 @@ export class Crown {
           ${COLD}
           void main() {
             float age = uAge${jet ? ` - ${JET}` : ''};
-            vec4 a = texture2D(uNoise, vQ * 0.42 + uSeed), b = texture2D(uNoise, vQ * 1.5 - uSeed + vec2(0.0, age * 0.12));
+            vec2 q = vQ + 0.095 * texture2D(uNoise, vQ + uSeed).gb;
+            vec4 a = texture2D(uNoise, q * (2.0 / 3.0) + uSeed), b = texture2D(uNoise, q * 2.0 - uSeed + vec2(0.0, age * 0.12));
             float n = a.r * 0.6 + b.g * 0.4;
-            ${jet ? '' : '// it tears where it is thinnest\n            if (n < (age - 0.2) * 1.35 * (0.35 + 0.65 * vH) + 0.12) discard;'}
             vec3 N = normalize(cross(dFdx(vP), dFdy(vP)));
             float f = abs(dot(N, normalize(cameraPosition - vP)));
             // thin parts glow through, the skin darkens in the air
-            float T = ${jet ? '0.9 - 0.3 * age + 0.08 * vH' : '0.86 - 0.42 * age - 0.14 * vH + 0.2 * smoothstep(0.86, 1.0, vH)'};
-            n = n * 0.7 + texture2D(uNoise, vQ * 4.5 + a.rg * 0.2).r * 0.3;
-            float skin = smoothstep(0.46, 0.6, n + age * ${jet ? '0.16' : '0.26'} - 0.05 + 0.1 * (1.0 - f));
-            vec3 c = heat(T * (0.66 + 0.36 * f)) * (1.0 - skin) + heat(T * (0.12 + 0.2 * (1.0 - smoothstep(0.0, 0.5, skin)))) * skin;
+            float T = ${jet ? '0.9 - 0.3 * age + 0.08 * vH' : '0.78 - 0.26 * age - 0.09 * vH + 0.085 * smoothstep(0.86, 1.0, vH)'};
+            T *= 0.77 + 0.34 * b.b + 0.12 * vN;
+            n = n * 0.62 + texture2D(uNoise, q * 5.0 + a.rg * 0.2).r * 0.38;
+            float skin = smoothstep(0.47, 0.69, n + age * ${jet ? '0.16' : '0.26'} - 0.05 + 0.1 * (1.0 - f));
+            vec3 c = heat(T * (0.63 + 0.37 * f)) * (1.0 - skin) + heat(T * (0.12 + 0.2 * (1.0 - smoothstep(0.0, 0.5, skin)))) * skin;
             // the skin cracks as it is stretched
             float torn = (1.0 - smoothstep(0.0, 0.03, abs(b.a - 0.5 + (a.g - 0.5) * 0.3))) * skin;
-            c += heat(T * 0.8) * torn * 0.8;
+            c += heat(T * 0.47) * pow(1.0 - f, 3.0) * (1.0 - skin) * 0.55;
+            c += heat(T * 0.95) * torn * 0.8;
             c += vec3(0.05, 0.043, 0.04) * skin * (0.25 + max(0.0, dot(N, normalize(vec3(-0.55, 0.62, -0.5)))));
             gl_FragColor = vec4(tint(c), 1.0);
             #include <tonemapping_fragment>
@@ -82,10 +80,11 @@ export class Crown {
       this.group.add(m)
       return m
     }
-    make(false, 180, 18)
-    make(true, 30, 44)
+    make(false)
+    make(true)
   }
   start(x: number, z: number, vx: number, vz: number): void {
+    this.sheet.start(x, z, vx, vz)
     this.u.uAge.value = 0
     this.u.uSeed.value = Math.random()
     this.u.uAt.value.set(x, LAVA_Y, z)
@@ -103,6 +102,7 @@ export class Crown {
     u.value += dt
     const [crown, jet] = this.group.children as [THREE.Object3D, THREE.Object3D]
     crown.visible = u.value < 1.15
+    if (crown.visible) this.sheet.update(u.value, dt, this.drops)
     jet.visible = u.value > JET && u.value < JET + 1.12
     if (u.value > JET + 1.55) u.value = -1
   }
@@ -180,13 +180,13 @@ export class Slabs {
 
   /** The crust breaks around a point; `vx`, `vz`: where the blow was heading. */
   shatter(x: number, z: number, vx: number, vz: number): void {
-    const N = 24
+    const N = 15
     const r = Math.random
     for (let i = 0; i < N; i++) {
       const b = this.list[this.next]!
       this.next = (this.next + 1) % this.n
       const a = ((i + r() * 0.8) / N) * Math.PI * 2
-      const size = 0.11 + 0.3 * r() ** 1.65
+      const size = 0.075 + 0.23 * r() ** 1.65
       const d = 0.42 + r() * 0.38
       // small ones fly far, big ones are only heaved up
       const out = (1.35 + r() * 1.9) * (0.25 / (size + 0.08))
@@ -194,7 +194,7 @@ export class Slabs {
       b.floats = false
       b.age = 0
       b.heat = 0.58 + r() * 0.18
-      b.p.set(x + Math.cos(a) * d, LAVA_Y + 0.08, z + Math.sin(a) * d)
+      b.p.set(x + Math.cos(a) * d, LAVA_Y - 0.075, z + Math.sin(a) * d)
       b.v.set(Math.cos(a) * out + vx * 0.55, (2.8 + r() * 3.4) * (0.27 / (size + 0.12)) ** 0.6, Math.sin(a) * out + vz * 0.55)
       b.q.setFromAxisAngle(new THREE.Vector3(0, 1, 0), r() * 6.28)
       // the inner edge is pressed down: they turn over outwards

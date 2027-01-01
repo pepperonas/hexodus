@@ -1,4 +1,4 @@
-import { applyMove, BLACK, newGame, replay, WHITE, type Color, type Game, type Layout } from '../shared/game/index.ts'
+import { applyMove, BLACK, CAPTURE_GRACE_MS, CLOCKS, effectOf, MOVE_GRACE_MS, newGame, other, replay, WHITE, type ClockPreset, type ClockSnapshot, type Color, type Game, type Layout } from '../shared/game/index.ts'
 import { backBy, makeCode, type ClientMsg, type End, type NetError, type ServerMsg } from '../shared/net/index.ts'
 import { addressKey, roomKey } from './address.ts'
 import { BUILD } from './version.ts'
@@ -33,10 +33,20 @@ interface Seat {
   wantsRematch: boolean
 }
 type Index = 0 | 1
+interface ClockState {
+  preset: Exclude<ClockPreset, 'none'>
+  ms: { 1: number; 2: number }
+  running: Color | null
+  since: number
+  graceUntil: number
+  timer: ReturnType<typeof setTimeout> | null
+}
 export interface Room {
   code: string
   owner: string
   layout: Layout
+  clock: ClockPreset
+  clockState: ClockState | null
   seats: [Seat, Seat | null]
   /** Which seat plays black; drawn for every game. */
   black: Index
@@ -77,7 +87,7 @@ export class Rooms {
     if (m.t === 'ping') return conn.send({ t: 'pong' })
     if (m.t === 'create' || m.t === 'join' || m.t === 'resume') {
       if (m.v !== BUILD) return err('version')
-      if (m.t === 'create') return this.create(conn, m.name, m.layout)
+      if (m.t === 'create') return this.create(conn, m.name, m.layout, m.clock ?? 'none')
       // locked out before the lookup: a right guess must not get through either
       const f = this.failed.get(addressKey(conn.ip))
       if (f && f.n > MAX_FAILED && this.o.now() - f.since < FAILED_WINDOW) return conn.close(1008)
@@ -89,7 +99,7 @@ export class Rooms {
         this.leave(conn)
         room.seats[1] = this.seat(conn, m.name)
         this.where.set(conn, { room, i: 1 })
-        conn.send({ t: 'room', code: room.code, token: room.seats[1].token, layout: room.layout })
+        conn.send({ t: 'room', code: room.code, token: room.seats[1].token, layout: room.layout, clock: room.clock })
         return this.start(room)
       }
       const i = room.seats.findIndex((s) => s?.token === m.token)
@@ -110,15 +120,35 @@ export class Rooms {
     }
     if (!room.game || room.end) return err('over')
     if (m.t === 'move') {
-      if (room.game.turn !== colorOf(room, i) || m.n !== room.game.moves.length) return err('notYourTurn')
+      const now = this.o.now()
+      if (this.settleClock(room, now)) return
+      const mover = colorOf(room, i)
+      if (room.game.turn !== mover || m.n !== room.game.moves.length) return err('notYourTurn')
       const next = applyMove(room.game, m.m)
       if (!next) return err('illegal')
+      const captured = effectOf(room.game.board, m.m).captured
       room.game = next
       room.undo = null
-      room.active = this.o.now()
+      room.active = now
       room.end = next.result
-      this.all(room, { t: 'move', n: m.n, m: m.m, end: room.end })
+      const cs = room.clockState
+      if (cs) {
+        if (cs.running === mover) cs.ms[mover] += CLOCKS[cs.preset].incrementMs
+        if (room.end) {
+          cs.running = null
+          this.clearTimer(cs)
+        } else {
+          const grace = captured ? CAPTURE_GRACE_MS : MOVE_GRACE_MS
+          cs.running = next.turn
+          cs.since = now
+          cs.graceUntil = now + grace
+          this.scheduleClock(room)
+        }
+      }
+      const snap = this.clockSnapshot(room, now)
+      this.all(room, snap ? { t: 'move', n: m.n, m: m.m, end: room.end, clock: snap } : { t: 'move', n: m.n, m: m.m, end: room.end })
     } else if (m.t === 'undo') {
+      if (room.clock !== 'none') return err('illegal')
       // a move has come in between: it settled the matter
       if (m.n !== room.game.moves.length) return conn.send({ t: 'undoNo' })
       if (!backBy(m.n, colorOf(room, i))) return err('illegal')
@@ -158,6 +188,7 @@ export class Rooms {
   tick(): void {
     const now = this.o.now()
     for (const r of this.rooms.values()) {
+      this.settleClock(r, now)
       // an unanswered invitation outlives its sender's connection: a phone drops it as soon as the messenger opens
       const gone = r.game !== null && r.seats.every((s) => !s || (s.conn === null && s.awaySince !== null && now - s.awaySince > GONE_MS))
       const idle = now - r.active
@@ -166,7 +197,7 @@ export class Rooms {
     for (const [k, f] of this.failed) if (now - f.since > FAILED_WINDOW) this.failed.delete(k)
   }
 
-  private create(conn: Conn, name: string, layout: Layout): void {
+  private create(conn: Conn, name: string, layout: Layout, clock: ClockPreset): void {
     const owner = roomKey(conn.ip)
     let mine = 0
     for (const r of this.rooms.values()) if (r.owner === owner) mine++
@@ -175,10 +206,10 @@ export class Rooms {
     let code = makeCode(this.o.random)
     while (this.rooms.has(code)) code = makeCode(this.o.random)
     const now = this.o.now()
-    const room: Room = { code, owner, layout, seats: [this.seat(conn, name), null], black: 0, game: null, end: null, undo: null, created: now, active: now }
+    const room: Room = { code, owner, layout, clock, clockState: null, seats: [this.seat(conn, name), null], black: 0, game: null, end: null, undo: null, created: now, active: now }
     this.rooms.set(code, room)
     this.where.set(conn, { room, i: 0 })
-    conn.send({ t: 'room', code, token: room.seats[0].token, layout })
+    conn.send({ t: 'room', code, token: room.seats[0].token, layout, clock })
   }
 
   private seat(conn: Conn, name: string): Seat {
@@ -191,7 +222,13 @@ export class Rooms {
     room.game = newGame(room.layout)
     room.end = null
     room.undo = null
-    room.active = this.o.now()
+    const now = this.o.now()
+    room.active = now
+    if (room.clockState) this.clearTimer(room.clockState)
+    if (room.clock !== 'none') {
+      const init = CLOCKS[room.clock].initialMs
+      room.clockState = { preset: room.clock, ms: { 1: init, 2: init }, running: null, since: now, graceUntil: now, timer: null }
+    } else room.clockState = null
     for (const s of room.seats) if (s) s.wantsRematch = false
     for (const i of [0, 1] as const) this.sendState(room, i)
   }
@@ -200,9 +237,10 @@ export class Rooms {
     const s = room.seats[i]
     const them = room.seats[i === 0 ? 1 : 0]
     if (!s?.conn || !room.game) return
+    const now = this.o.now()
     const name = (c: Color) => room.seats[c === BLACK ? room.black : room.black === 0 ? 1 : 0]?.name ?? ''
-    const claimIn = them && them.awaySince !== null ? Math.max(0, this.claimMs - (this.o.now() - them.awaySince)) : null
-    s.conn.send({ t: 'state', layout: room.layout, moves: [...room.game.moves], you: colorOf(room, i), names: { 1: name(BLACK), 2: name(WHITE) }, end: room.end, claimIn, rematch: { me: s.wantsRematch, them: !!them?.wantsRematch }, undo: room.undo && !room.undo.refused && !room.end ? (room.undo.by === i ? 'me' : 'them') : null })
+    const claimIn = them && them.awaySince !== null ? Math.max(0, this.claimMs - (now - them.awaySince)) : null
+    s.conn.send({ t: 'state', layout: room.layout, moves: [...room.game.moves], you: colorOf(room, i), names: { 1: name(BLACK), 2: name(WHITE) }, end: room.end, claimIn, rematch: { me: s.wantsRematch, them: !!them?.wantsRematch }, undo: room.undo && !room.undo.refused && !room.end ? (room.undo.by === i ? 'me' : 'them') : null, clock: this.clockSnapshot(room, now) })
   }
 
   private resume(conn: Conn, room: Room, i: Index): void {
@@ -218,7 +256,8 @@ export class Rooms {
     const was = s.awaySince
     s.awaySince = null
     this.where.set(conn, { room, i })
-    conn.send({ t: 'room', code: room.code, token: s.token, layout: room.layout })
+    this.settleClock(room, this.o.now())
+    conn.send({ t: 'room', code: room.code, token: s.token, layout: room.layout, clock: room.clock })
     this.sendState(room, i)
     if (was !== null) room.seats[i === 0 ? 1 : 0]?.conn?.send({ t: 'back' })
   }
@@ -235,14 +274,71 @@ export class Rooms {
   }
 
   private finish(room: Room, end: End): void {
+    if (room.clockState) {
+      room.clockState.running = null
+      this.clearTimer(room.clockState)
+    }
     room.end = end
     room.active = this.o.now()
     this.all(room, { t: 'end', end })
   }
 
   private drop(room: Room): void {
+    if (room.clockState) this.clearTimer(room.clockState)
     this.rooms.delete(room.code)
     for (const s of room.seats) if (s?.conn) this.where.delete(s.conn)
+  }
+
+  private clearTimer(cs: ClockState): void {
+    if (cs.timer !== null) {
+      clearTimeout(cs.timer)
+      cs.timer = null
+    }
+  }
+
+  /** Deducts elapsed time on the active clock; returns true if it ran out and ended the room. */
+  private settleClock(room: Room, now: number): boolean {
+    const cs = room.clockState
+    if (!cs || !cs.running || room.end) return false
+    const start = Math.max(cs.since, cs.graceUntil)
+    if (now <= start) return false
+    const elapsed = now - start
+    const side = cs.running
+    cs.ms[side] = Math.max(0, cs.ms[side] - elapsed)
+    cs.since = now
+    cs.graceUntil = now
+    if (cs.ms[side] <= 0) {
+      this.finish(room, { winner: other(side), reason: 'time' })
+      return true
+    }
+    return false
+  }
+
+  private scheduleClock(room: Room): void {
+    const cs = room.clockState
+    if (!cs) return
+    this.clearTimer(cs)
+    if (!cs.running || room.end) return
+    const now = this.o.now()
+    const wait = Math.max(0, cs.graceUntil - now) + cs.ms[cs.running]
+    cs.timer = setTimeout(() => {
+      cs.timer = null
+      this.settleClock(room, this.o.now())
+    }, wait)
+    cs.timer.unref?.()
+  }
+
+  private clockSnapshot(room: Room, now: number): ClockSnapshot | null {
+    const cs = room.clockState
+    if (!cs) return null
+    const ms = { 1: cs.ms[1], 2: cs.ms[2] }
+    const active = !room.end ? cs.running : null
+    if (active) {
+      const start = Math.max(cs.since, cs.graceUntil)
+      if (now > start) ms[active] = Math.max(0, ms[active] - (now - start))
+    }
+    const graceMs = active ? Math.max(0, cs.graceUntil - now) : 0
+    return { preset: cs.preset, ms, running: active, graceMs }
   }
 
   private all(room: Room, m: ServerMsg): void {

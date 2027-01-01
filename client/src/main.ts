@@ -1,4 +1,4 @@
-import { BLACK, other, replay, WHITE, type Color } from '../../shared/game/index.ts'
+import { BLACK, CLOCKS, CRITICAL_TIME_MS, formatClock, LOW_TIME_MS, other, replay, WHITE, type ClockPreset, type Color } from '../../shared/game/index.ts'
 import { LEVELS, type Level } from '../../shared/ai/levels.ts'
 import { backBy, CODE_LENGTH, isCode, type End, type ServerMsg } from '../../shared/net/index.ts'
 import { Ai } from './ai.ts'
@@ -80,6 +80,8 @@ const set = <K extends keyof typeof S>(k: K, v: (typeof S)[K]) => {
   S[k] = v
   save(S)
 }
+const clockSeg = () =>
+  seg('clock', [['none', t('clockOff')], ['bullet', '2+1'], ['blitz', '5+3'], ['rapid', '10+5'], ['classic', '15+10']] as const, S.clock, (v) => set('clock', v))
 
 /** Tells the camera which part of the screen is free. */
 function layout(): void {
@@ -132,7 +134,7 @@ function home(): void {
       startTactics()
     }, TACTICS_HOLD_MS)
     const choices = [
-      old && choice('play', 'goOn', `${'duo' in old ? old.duo.every(Boolean) ? old.duo.join(' – ') : t('duel') : t(`l${old.level}` as Key)} · ${t('move')} ${Math.floor(old.moves.length / 2) + 1}`, resume, true),
+      old && choice('play', 'goOn', `${'duo' in old ? old.duo.every(Boolean) ? old.duo.join(' – ') : t('duel') : t(`l${old.level}` as Key)}${old.clock ? ` · ${CLOCKS[old.clock].label}` : ''} · ${t('move')} ${Math.floor(old.moves.length / 2) + 1}`, resume, true),
       choice('versus', 'playAi', t('aiSub'), () => show(aiMenu), !old),
       choice('duo', 'playLocal', t('localSub'), () => show(localMenu)),
       choice('link', 'playOnline', t('onlineSub'), () => show(onlineMenu)),
@@ -163,6 +165,7 @@ function aiMenu(): void {
     h('h1', {}, t('playAi')),
     h('p', {}, t('blackFirst')),
     h('fieldset', { class: 'field' }, h('legend', {}, t('level')), heat, about),
+    clockSeg(),
     seg('layout', [['daisy', t('daisy')], ['classic', t('classic')]] as const, S.layout, (v) => set('layout', v)),
     h('div', { class: 'stack' }, btn('start', startAi, true)),
     h('div', { class: 'links' }, link('back', home)),
@@ -183,6 +186,7 @@ function localMenu(): void {
     field(0, 'p1'),
     field(1, 'p2'),
     seg('turning', [['still', t('still')], ['turns', t('turns')]] as const, S.turning ? 'turns' : 'still', (v) => set('turning', v === 'turns')),
+    clockSeg(),
     seg('layout', [['daisy', t('daisy')], ['classic', t('classic')]] as const, S.layout, (v) => set('layout', v)),
     h('div', { class: 'stack' }, btn('start', startLocal, true)),
     h('div', { class: 'links' }, link('back', home)),
@@ -297,6 +301,37 @@ function settle(mine: boolean): void {
 const nameOf = (m: Match, c: Color): string => (c === m.seat ? names.me : names.foe)
 /** Neither helper makes sense where both players look at the same screen. */
 const alone = (m: Match): boolean => m.mode.kind === 'ai' || m.mode.kind === 'online'
+/** Refreshes only the clock elements inside both name plates (called at ~10 Hz during timed games). */
+function updateClocks(): void {
+  if (!match) return
+  const snap = match.clock
+  const now = performance.now()
+  for (const who of ['me', 'foe'] as const) {
+    const el = plates[who]
+    const clk = el.querySelector<HTMLElement>('.clk')
+    if (!clk) continue
+    el.classList.toggle('timed', snap !== null)
+    clk.hidden = snap === null
+    if (!snap) continue
+    const color: Color = who === 'me' ? match.near : other(match.near)
+    const rem = snap.ms[color]
+    const active = !match.end && snap.running === color
+    const low = active && rem < LOW_TIME_MS
+    const crit = active && rem <= CRITICAL_TIME_MS
+    clk.classList.toggle('on', active)
+    clk.classList.toggle('low', low)
+    clk.classList.toggle('crit', crit)
+    const val = clk.querySelector('.clk-val')!
+    const text = formatClock(rem)
+    if (val.textContent !== text) val.textContent = text
+    const incEl = clk.querySelector<HTMLElement>('.clk-inc')!
+    const bonus = match.lastBonus
+    const showBonus = !!bonus && bonus.color === color && now - bonus.at < 1100
+    incEl.classList.toggle('show', showBonus)
+    if (showBonus) incEl.textContent = `+${Math.round(bonus.ms / 1000)}s`
+  }
+}
+
 /** Redraws both name plates. Their elements stay: a finger may be resting on one. */
 function plate(): void {
   if (!match) return
@@ -306,7 +341,7 @@ function plate(): void {
     const color: Color = who === 'me' ? match.near : other(match.near)
     const name = nameOf(match, color)
     const local = match.mode.kind === 'local'
-    if (!el.firstChild) el.append(h('span', { class: 'stone' }), h('span', { class: 'who' }, h('i', { class: 'dot' }), h('b'), h('small')), h('span', { class: 'pips' }, ...Array.from({ length: 6 }, () => h('i', { class: 'pip' }))))
+    if (!el.firstChild) el.append(h('span', { class: 'stone' }), h('span', { class: 'who' }, h('i', { class: 'dot' }), h('b'), h('small')), h('span', { class: 'pips' }, ...Array.from({ length: 6 }, () => h('i', { class: 'pip' }))), h('span', { class: 'clk', hidden: true }, h('b', { class: 'clk-val' }), h('em', { class: 'clk-inc' })))
     const turn = !match.end && g.turn === color
     el.classList.toggle('turn', turn)
     el.querySelector('.stone')!.className = `stone ${color === BLACK ? 'black' : 'white'}`
@@ -320,8 +355,9 @@ function plate(): void {
     el.querySelectorAll('.pip').forEach((p, i) => p.classList.toggle('full', i < taken))
     el.setAttribute('aria-label', `${name}: ${taken} / 6`)
   }
+  updateClocks()
   const online = match.mode.kind === 'online'
-  undoBtn.hidden = match.mode.kind === 'guide'
+  undoBtn.hidden = match.mode.kind === 'guide' || (online && match.clock !== null)
   undoBtn.disabled = !match.canUndo || (online && (asked !== null || refusedAt === match.game.moves.length))
   undoBtn.title = t(online ? 'undoAsk' : 'undo')
   undoBtn.setAttribute('aria-label', undoBtn.title)
@@ -410,7 +446,7 @@ function startTactics(): void {
   })
 }
 
-function enter(mode: Mode, me: Color, layoutName: typeof S.layout, ev: Partial<MatchEvents>, start?: Match['game']): Match {
+function enter(mode: Mode, me: Color, layoutName: typeof S.layout, ev: Partial<MatchEvents>, start?: Match['game'], clock: ClockPreset = 'none', clockMs?: [number, number]): Match {
   match?.dispose()
   match = null
   lots.stop()
@@ -419,7 +455,7 @@ function enter(mode: Mode, me: Color, layoutName: typeof S.layout, ev: Partial<M
   takeBoard()
   sound.voice = true
   sound.primeVoice()
-  const m = (match = new Match(stage, mode, me, layoutName, { update: () => plate(), end: ended, send: () => true, select: () => sound.select(), ...ev }, start))
+  const m = (match = new Match(stage, mode, me, layoutName, { update: () => plate(), clock: () => updateClocks(), tick: (u) => sound.clockTick(u), end: ended, send: () => true, select: () => sound.select(), ...ev }, start, clock, clockMs))
   stage.rig.menu = false
   hud.hidden = false
   hud.className = mode.kind === 'guide' ? 'guide' : ''
@@ -433,33 +469,41 @@ function startAi(): void {
   const me = lot() ? BLACK : WHITE
   names = { me: S.name || t('you'), foe: t(`l${S.level}` as Key) }
   foeAway = false
-  playAi(S.level as Level, me, S.layout)
+  playAi(S.level as Level, me, S.layout, undefined, S.clock)
   drawn(me === BLACK)
 }
-function playAi(level: Level, me: Color, layoutName: typeof S.layout, start?: Match['game']): void {
+function playAi(level: Level, me: Color, layoutName: typeof S.layout, start?: Match['game'], clock: ClockPreset = 'none', clockMs?: [number, number]): void {
+  const saveClock = (m: Match) => {
+    const snap = m.clock
+    return snap ? { clock: snap.preset, clockMs: [Math.max(100, snap.ms[1]), Math.max(100, snap.ms[2])] as [number, number] } : {}
+  }
   const m = enter({ kind: 'ai', level }, me, layoutName, {
     update: () => {
       plate()
-      if (match === m) keepGame(m.end || m.game.result ? null : { level, me, layout: layoutName, moves: [...m.game.moves] })
+      if (match === m) keepGame(m.end || m.game.result ? null : { level, me, layout: layoutName, moves: [...m.game.moves], ...saveClock(m) })
     },
-  }, start)
+  }, start, clock, clockMs)
   keepGame(null)
-  if (start) keepGame({ level, me, layout: layoutName, moves: [...start.moves] })
+  if (start) keepGame({ level, me, layout: layoutName, moves: [...start.moves], ...saveClock(m) })
   m.begin()
 }
-function playLocal(duo: typeof S.duo, layoutName: typeof S.layout, start?: Match['game']): void {
+function playLocal(duo: typeof S.duo, layoutName: typeof S.layout, start?: Match['game'], clock: ClockPreset = 'none', clockMs?: [number, number]): void {
   names = { me: duo[0] || t('black'), foe: duo[1] || t('white') }
   foeAway = false
-  const keep = (g: Match['game']) => keepGame({ duo, layout: layoutName, moves: [...g.moves] })
+  const keep = (m: Match) => {
+    const snap = m.clock
+    const extra = snap ? { clock: snap.preset, clockMs: [Math.max(100, snap.ms[1]), Math.max(100, snap.ms[2])] as [number, number] } : {}
+    keepGame({ duo, layout: layoutName, moves: [...m.game.moves], ...extra })
+  }
   const m = enter({ kind: 'local', turning: S.turning }, BLACK, layoutName, {
     update: () => {
       plate()
       if (match !== m) return
       if (m.end || m.game.result) keepGame(null)
-      else keep(m.game)
+      else keep(m)
     },
-  }, start)
-  if (start) keep(start)
+  }, start, clock, clockMs)
+  if (start) keep(m)
   else keepGame(null)
   m.begin()
 }
@@ -467,7 +511,7 @@ function playLocal(duo: typeof S.duo, layoutName: typeof S.layout, start?: Match
 function startLocal(): void {
   const duo: typeof S.duo = [S.duo[0] || t('p1'), S.duo[1] || t('p2')]
   const first = lot() ? 0 : 1
-  playLocal(first === 0 ? duo : [duo[1], duo[0]], S.layout)
+  playLocal(first === 0 ? duo : [duo[1], duo[0]], S.layout, undefined, S.clock)
   lots.show(duo, first, `${duo[first]} ${t('begins')}`)
 }
 /** Shows the lot of a game with one player at this page. */
@@ -482,13 +526,13 @@ function resume(): void {
     keepGame(null)
     return home()
   }
-  if ('duo' in g) return playLocal(g.duo, g.layout, start)
+  if ('duo' in g) return playLocal(g.duo, g.layout, start, g.clock ?? 'none', g.clockMs)
   names = { me: S.name || t('you'), foe: t(`l${g.level}` as Key) }
   foeAway = false
-  playAi(g.level, g.me, g.layout, start)
+  playAi(g.level, g.me, g.layout, start, g.clock ?? 'none', g.clockMs)
 }
 
-const WHY: Record<End['reason'], [Key, Key]> = { goal: ['winGoal', 'loseGoal'], resign: ['resignWin', 'resignLose'], away: ['awayWin', 'awayLose'], repetition: ['repetition', 'repetition'], quiet: ['quiet', 'quiet'] }
+const WHY: Record<End['reason'], [Key, Key]> = { goal: ['winGoal', 'loseGoal'], resign: ['resignWin', 'resignLose'], away: ['awayWin', 'awayLose'], repetition: ['repetition', 'repetition'], quiet: ['quiet', 'quiet'], time: ['timeWin', 'timeLose'] }
 let theyLeft = false
 let theyWant = false
 let iWant = false
@@ -521,7 +565,7 @@ function ended(e: End): void {
     sheet(
       h('div', { class: `end ${e.winner === null ? '' : won ? 'won' : 'lost'}` },
         h('h1', {}, t(e.winner === null ? 'draw' : won ? 'win' : 'lose')),
-        h('p', {}, local && e.winner !== null ? `${t('localWin')} ${nameOf(m, e.winner)}.` : t(WHY[e.reason][won || e.winner === null ? 0 : 1])),
+        h('p', {}, local && e.winner !== null ? `${t(e.reason === 'time' ? 'localTimeWin' : 'localWin')} ${nameOf(m, e.winner)}.` : t(WHY[e.reason][won || e.winner === null ? 0 : 1])),
         h('p', { class: 'score' }, `${names.me} `, h('b', {}, String(m.game.lost[other(m.seat)])), ' : ', h('b', {}, String(m.game.lost[m.seat])), ` ${names.foe}`),
         online && theyWant && !iWant && !theyLeft && h('p', {}, t('rematchAsk')),
         h('div', { class: 'stack' }, again, btn('menu', home)),
@@ -572,6 +616,7 @@ function startGuide(step = 0): void {
 
 let conn: Connection | null = null
 let waitingCode: string | null = null
+let waitingClock: ClockPreset = 'none'
 
 function connect(): Connection {
   conn?.leave()
@@ -643,10 +688,11 @@ function onlineMenu(): void {
     h('p', {}),
     errorBox(),
     nameField(),
+    clockSeg(),
     seg('layout', [['daisy', t('daisy')], ['classic', t('classic')]] as const, S.layout, (v) => set('layout', v)),
     h('div', { class: 'stack' }, btn('create', () => {
       const c = connect()
-      whenOpen(c, () => c.send({ t: 'create', v: BUILD, name: S.name, layout: S.layout }))
+      whenOpen(c, () => c.send({ t: 'create', v: BUILD, name: S.name, layout: S.layout, clock: S.clock }))
     }, true)),
     h('p', { class: 'or' }, t('or')),
     h('div', { class: 'inline field' }, code, go),
@@ -669,7 +715,7 @@ function waiting(): void {
       prompt(t('share'), url)
     }
   }
-  sheet(h('h1', {}, t('waiting')), h('p', {}, t('waitingText')), h('div', { class: 'pulse', 'aria-hidden': 'true' }, h('i'), h('i'), h('i')), h('p', { class: 'bigcode' }, waitingCode ?? ''), h('div', { class: 'stack' }, btn('share', () => void share(), true), btn('cancel', home)))
+  sheet(h('h1', {}, t('waiting')), h('p', {}, t('waitingText')), waitingClock !== 'none' && h('p', { class: 'wait-clock' }, `${t('clock')}: `, h('b', {}, CLOCKS[waitingClock].label)), h('div', { class: 'pulse', 'aria-hidden': 'true' }, h('i'), h('i'), h('i')), h('p', { class: 'bigcode' }, waitingCode ?? ''), h('div', { class: 'stack' }, btn('share', () => void share(), true), btn('cancel', home)))
 }
 
 const ERR: Partial<Record<string, Key>> = { noRoom: 'errNoRoom', badToken: 'errNoRoom', roomFull: 'errRoomFull', version: 'errVersion', tooMany: 'errTooMany' }
@@ -692,6 +738,7 @@ function server(m: ServerMsg): void {
   switch (m.t) {
     case 'room':
       waitingCode = m.code
+      waitingClock = m.clock
       clearRoom()
       if (!match) show(waiting)
       break
@@ -704,6 +751,7 @@ function server(m: ServerMsg): void {
       const running = match?.mode.kind === 'online' && match.me === color && !(match.end && !m.end)
       if (running) {
         match!.sync(m.layout, m.moves, m.end)
+        match!.syncClock(m.clock)
         refusedAt = -1
         if (m.moves.length < before && !m.end) {
           sound.stopVoice()
@@ -717,6 +765,7 @@ function server(m: ServerMsg): void {
           if (ok) settle(true)
           return ok
         } })
+        n.syncClock(m.clock)
         if (m.moves.length || m.end) n.sync(m.layout, m.moves, m.end)
         else {
           n.begin()
@@ -743,7 +792,7 @@ function server(m: ServerMsg): void {
       break
     case 'move':
       if (match && m.n === match.game.moves.length) settle(false)
-      if (match && !match.receive(m.n, m.m, m.end)) conn?.resume()
+      if (match && !match.receive(m.n, m.m, m.end, m.clock)) conn?.resume()
       break
     case 'end':
       match?.finish(m.end)

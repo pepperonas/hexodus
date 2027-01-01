@@ -4,7 +4,7 @@ import { join } from 'node:path'
 import { brotliCompressSync } from 'node:zlib'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { WebSocket } from 'ws'
-import { BLACK, legalMoves, newGame, replay, WHITE } from '../shared/game/index.ts'
+import { BLACK, CLOCKS, legalMoves, MOVE_GRACE_MS, newGame, replay, WHITE } from '../shared/game/index.ts'
 import { cleanName, parseClient, type ServerMsg } from '../shared/net/index.ts'
 import { CSP } from '../server/csp.ts'
 import { start, type Running } from '../server/index.ts'
@@ -185,6 +185,50 @@ describe('rooms', () => {
     t.wait(Math.max(WAIT_MS, OVER_MS) + 1)
     t.rooms.tick()
     expect(t.rooms.size).toBe(0)
+  })
+  it('enforces server-authoritative chess clocks, grace pauses, increments, no online undo, and timeouts', () => {
+    let now = 1000
+    let k = 0
+    const rooms = new Rooms({ now: () => now, random: () => (0.1 + k++ * 0.137) % 1, token: () => `tok${k++}` })
+    const a = new Fake()
+    const b = new Fake('5.6.7.8')
+    rooms.message(a, { t: 'create', v: V, name: 'Ann', layout: 'daisy', clock: 'bullet' })
+    const code = a.last('room')!.code
+    expect(a.last('room')!.clock).toBe('bullet')
+    rooms.message(b, { t: 'join', v: V, code, name: 'Bo' })
+    const [black, white] = (a.last('state')!.you === BLACK ? [a, b] : [b, a]) as [Fake, Fake]
+    const init = CLOCKS.bullet.initialMs
+    expect(black.last('state')!.clock).toEqual({ preset: 'bullet', ms: { 1: init, 2: init }, running: null, graceMs: 0 })
+
+    // Move 0 (Black): starts White's clock with grace pause; Black keeps initialMs
+    rooms.message(black, { t: 'move', n: 0, m: first })
+    expect(white.last('move')!.clock).toEqual({ preset: 'bullet', ms: { 1: init, 2: init }, running: WHITE, graceMs: MOVE_GRACE_MS })
+
+    // Undo is disallowed in timed online games
+    rooms.message(black, { t: 'undo', n: 1 })
+    expect(black.last('error')!.reason).toBe('illegal')
+
+    // Wait grace + 5000 ms, then White moves: loses 5000 ms and gains +1000 ms Fischer increment
+    now += MOVE_GRACE_MS + 5000
+    const reply = legalMoves(replay('daisy', [first])!.board, WHITE)[0]!
+    rooms.message(white, { t: 'move', n: 1, m: reply })
+    expect(black.last('move')!.clock).toEqual({
+      preset: 'bullet',
+      ms: { 1: init, 2: init - 5000 + CLOCKS.bullet.incrementMs },
+      running: BLACK,
+      graceMs: MOVE_GRACE_MS,
+    })
+
+    // Black runs out of time -> server finishes the game on tick()
+    now += MOVE_GRACE_MS + init + 10
+    rooms.tick()
+    expect(white.last('end')!.end).toEqual({ winner: WHITE, reason: 'time' })
+    expect(black.last('end')!.end).toEqual({ winner: WHITE, reason: 'time' })
+
+    // Rematch resets both clocks cleanly
+    rooms.message(black, { t: 'rematch' })
+    rooms.message(white, { t: 'rematch' })
+    expect(black.last('state')!.clock).toEqual({ preset: 'bullet', ms: { 1: init, 2: init }, running: null, graceMs: 0 })
   })
 })
 

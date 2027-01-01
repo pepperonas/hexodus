@@ -5,7 +5,7 @@ import { applyMove, replay, type Game, type Layout } from '../../shared/game/ind
 export type Asked = Level | 'master' | 'hint'
 const HINT = { depth: 30, ms: 1500 }
 export type AiRequest =
-  | { t: 'move'; id: number; layout: Layout; moves: number[]; level: Asked }
+  | { t: 'move'; id: number; layout: Layout; moves: number[]; level: Asked; ms?: number }
   /** Think about the position while the other side is to move; the results stay in the table. */
   | { t: 'ponder'; layout: Layout; moves: number[] }
   | { t: 'idle' }
@@ -29,7 +29,16 @@ self.onmessage = (e: MessageEvent<AiRequest>) => {
   const g = replay(m.layout, m.moves)
   if (!g || g.result) return
   if (m.t === 'move') {
-    const move = m.level === 'master' || m.level === 'hint' ? searcher('master').search(g, m.level === 'hint' ? HINT : MASTER).move : chooseMove(searcher('bot'), g, PLANS[m.level], Math.random)
+    let move: number
+    if (m.level === 'master' || m.level === 'hint') {
+      const base = m.level === 'hint' ? HINT : MASTER
+      const limit = m.ms !== undefined ? { depth: base.depth, ms: Math.min(base.ms, m.ms) } : base
+      move = searcher('master').search(g, limit).move
+    } else {
+      const plan = PLANS[m.level]
+      const capped = plan.kind === 'best' && m.ms !== undefined ? { ...plan, ms: Math.min(plan.ms, m.ms) } : plan
+      move = chooseMove(searcher('bot'), g, capped, Math.random)
+    }
     postMessage({ id: m.id, move } satisfies AiReply)
     return
   }
