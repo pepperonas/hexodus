@@ -65,7 +65,7 @@ function hide(): void {
   layout()
   canvas.focus({ preventScroll: true })
 }
-const sheet = (...kids: Parameters<typeof h>[2][]) => panel.replaceChildren(h('div', { class: 'sheet' }, ...kids))
+const sheet = (...kids: Parameters<typeof h>[2][]) => panel.replaceChildren(h('div', { class: 'sheet' }, ...kids), menuMute)
 const btn = (k: Key, fn: () => void, hot = false) => h('button', { class: hot ? 'btn hot' : 'btn', type: 'button', onclick: () => (sound.unlock(), sound.tap(), fn()) }, t(k))
 const link = (k: Key, fn: () => void) => h('button', { class: 'link', type: 'button', onclick: () => (sound.unlock(), sound.tap(), fn()) }, t(k))
 function seg<T extends string>(label: Key, items: readonly (readonly [T, string])[], value: T, pick: (v: T) => void) {
@@ -80,8 +80,22 @@ const set = <K extends keyof typeof S>(k: K, v: (typeof S)[K]) => {
   S[k] = v
   save(S)
 }
-const clockSeg = () =>
-  seg('clock', [['none', t('clockOff')], ['bullet', '2+1'], ['blitz', '5+3'], ['rapid', '10+5'], ['classic', '15+10']] as const, S.clock, (v) => set('clock', v))
+function clockHintText(v: ClockPreset, online: boolean): string {
+  if (v === 'none') return t('clockHintOff')
+  const c = CLOCKS[v]
+  const min = Math.round(c.initialMs / 60_000)
+  const inc = Math.round(c.incrementMs / 1000)
+  return `${min} ${t('clockHintOn').replace('{inc}', String(inc))}${online ? t('clockHintNoUndo') : ''}`
+}
+function clockSeg(online = false) {
+  const hint = h('p', { class: 'clock-hint', 'aria-live': 'polite' }, clockHintText(S.clock, online))
+  const fs = seg('clock', [['none', t('clockOff')], ['bullet', '2+1'], ['blitz', '5+3'], ['rapid', '10+5'], ['classic', '15+10']] as const, S.clock, (v) => {
+    set('clock', v)
+    hint.textContent = clockHintText(v, online)
+  })
+  fs.append(hint)
+  return fs
+}
 
 /** Tells the camera which part of the screen is free. */
 function layout(): void {
@@ -207,6 +221,7 @@ function settings(): void {
       set('muted', v === 0)
       sound.unlock()
       sound.set(S.volume, S.muted)
+      syncMuteBtn()
     }, onchange: () => sound.hit(0.8, 0) })),
     seg('language', [['de', 'Deutsch'], ['en', 'English']] as const, getLang(), (l: Lang) => {
       set('lang', l)
@@ -237,17 +252,29 @@ function say(text: string | null, ms = 4000, action?: { k: Key; fn: () => void }
 const tools = $('tools')
 let undoBtn: HTMLButtonElement
 let soundBtn: HTMLButtonElement
+const menuMute = h('button', { class: 'tool menu-mute', type: 'button', onclick: () => (sound.unlock(), toggleMute()) })
+function syncMuteBtn(): void {
+  const k: Key = S.muted ? 'soundOff' : 'sound'
+  menuMute.title = t(k)
+  menuMute.setAttribute('aria-label', t(k))
+  menuMute.setAttribute('aria-pressed', String(S.muted))
+  menuMute.replaceChildren(icon(S.muted ? 'mute' : 'sound'))
+}
+function toggleMute(): void {
+  set('muted', !S.muted)
+  sound.set(S.volume, S.muted)
+  if (S.muted) sound.stopVoice()
+  labels()
+  plate()
+  const vol = panel.querySelector<HTMLInputElement>('#vol')
+  if (vol) vol.value = String(S.muted ? 0 : S.volume)
+}
 function labels(): void {
   canvas.setAttribute('aria-label', t('board'))
   const tool = (ic: Parameters<typeof icon>[0], k: Key, fn: () => void) => h('button', { class: 'tool', type: 'button', title: t(k), 'aria-label': t(k), onclick: () => (sound.unlock(), fn()) }, icon(ic))
-  const mute = () => {
-    set('muted', !S.muted)
-    sound.set(S.volume, S.muted)
-    labels()
-    plate()
-  }
   undoBtn = tool('undo', 'undo', takeBack)
-  soundBtn = tool(S.muted ? 'mute' : 'sound', S.muted ? 'soundOff' : 'sound', mute)
+  soundBtn = tool(S.muted ? 'mute' : 'sound', S.muted ? 'soundOff' : 'sound', toggleMute)
+  syncMuteBtn()
   const quit = () => {
     // every game but one online waits in the menu
     if (!match || match.end || match.mode.kind !== 'online' || !match.game.moves.length) return home()
@@ -688,7 +715,7 @@ function onlineMenu(): void {
     h('p', {}),
     errorBox(),
     nameField(),
-    clockSeg(),
+    clockSeg(true),
     seg('layout', [['daisy', t('daisy')], ['classic', t('classic')]] as const, S.layout, (v) => set('layout', v)),
     h('div', { class: 'stack' }, btn('create', () => {
       const c = connect()

@@ -230,6 +230,8 @@ body:has(#draw:not([hidden])) #caption { opacity: 0; }
 .home .stack > :nth-child(5) { animation-delay: 0.44s; }
 .home .links { animation-delay: 0.5s; }
 .ver { position: fixed; right: calc(var(--sr) + 4px); bottom: var(--sb); pointer-events: none; user-select: none; font: 500 12px/1 var(--display); letter-spacing: 0.08em; color: rgba(185, 170, 160, 0.46); }
+.menu-mute { position: fixed; top: var(--st); right: var(--sr); z-index: 6; }
+.clock-hint { margin: 7px 2px 0; font: 400 13px/1.35 var(--body); color: #cdbdb2; }
 .choice { position: relative; display: grid; grid-template-columns: 54px 1fr 20px; align-items: center; gap: 14px; min-height: 76px; padding: 10px 18px 10px 12px; text-align: left; color: var(--bone); background: linear-gradient(100deg, rgba(34, 24, 21, 0.86), rgba(20, 14, 13, 0.72)); border: 0; clip-path: polygon(16px 0, 100% 0, 100% calc(100% - 16px), calc(100% - 16px) 100%, 0 100%, 0 16px); overflow: hidden; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; transition: background 0.25s; }
 /* a seam of melt along the lower edge; it runs full when the entry is meant */
 .choice::before { content: ''; position: absolute; left: 0; right: 0; bottom: 0; height: 2px; background: linear-gradient(90deg, var(--ember), var(--molten)); transform: scaleX(0.16); transform-origin: left; transition: transform 0.5s var(--out); }
