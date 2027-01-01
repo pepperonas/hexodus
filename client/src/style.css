@@ -361,20 +361,42 @@ body:has(#draw:not([hidden])) #caption { opacity: 0; }
 .tx-mini-hex { width: 7px; height: 8px; flex: none; clip-path: polygon(50% 0, 100% 25%, 100% 75%, 50% 100%, 0 75%, 0 25%); background: linear-gradient(160deg, #fff0cf, var(--ember)); }
 .tx-rule span { font-size: 14.5px; line-height: 1.44; color: #f5e9df; text-wrap: balance; }
 
-@media (max-width: 760px) and (orientation: portrait) {
-  #panel { align-items: flex-end; padding: 0; background: linear-gradient(0deg, rgba(8, 5, 5, 0.97) 38%, rgba(8, 5, 5, 0.72) 62%, rgba(8, 5, 5, 0) 86%); }
-  .sheet { width: 100%; max-width: 520px; margin: auto auto 0; padding: 16vh calc(var(--sr) + 8px) calc(var(--sb) + 8px) calc(var(--sl) + 8px); }
+@media (max-height: 840px) and (min-width: 901px) {
+  .field { margin-bottom: 16px; }
+  .field input[type='text'] { height: 46px; }
+  .sheet h1 + p { margin-bottom: 16px; }
+  .about { min-height: 60px; margin-top: 8px; }
+}
+@media (max-width: 1140px) and (min-width: 901px) {
+  .card { width: min(370px, 35vw); padding: 18px 20px 16px; }
+}
+@media (max-width: 900px) and (orientation: portrait) {
+  #panel { align-items: flex-end; padding: 0; background: linear-gradient(0deg, rgba(8, 5, 5, 0.97) 42%, rgba(8, 5, 5, 0.74) 66%, rgba(8, 5, 5, 0) 88%); }
+  .sheet { width: 100%; max-width: 540px; margin: auto auto 0; padding: calc(var(--st) + 12px) calc(var(--sr) + 10px) calc(var(--sb) + 8px) calc(var(--sl) + 10px); }
+  .home .sheet { padding-top: 15vh; width: 100%; max-width: 540px; }
+  .sheet h1 { font-size: clamp(26px, 6.4vw, 34px); margin-bottom: 4px; }
+  .sheet h1 + p { margin: 0 0 14px; font-size: 15px; }
   .sheet > .lead { margin: 10px 0 20px; font-size: 18px; }
   .home { background: linear-gradient(0deg, rgba(8, 5, 5, 0.9) 24%, rgba(8, 5, 5, 0.6) 46%, rgba(8, 5, 5, 0) 62%); }
-  .home .sheet { width: 100%; }
+  .field { margin-bottom: 14px; }
+  .field > legend, .field > label { margin-bottom: 6px; font-size: 14px; }
+  .field input[type='text'] { height: 46px; font-size: 16px; }
+  .seg button { min-height: 40px; font-size: 14px; padding: 0 4px; }
+  .heat button { max-height: 60px; font-size: 21px; }
+  .about { min-height: 52px; margin-top: 8px; font-size: 14.5px; }
+  .about b { font-size: 18px; }
+  .btn { min-height: 46px; }
+  .btn.hot { min-height: 54px; }
+  .or { margin: 14px 0 8px; }
+  .links { margin-top: 10px; }
   .ver { right: calc(var(--sr) + 8px); bottom: calc(var(--sb) + 4px); }
-  .choice { min-height: 70px; }
-  .choice.hot { min-height: 80px; }
-  .card { left: 0; right: 0; top: auto; bottom: 0; width: auto; height: min(392px, 50vh); max-height: 56%; padding: 16px calc(var(--sr) + 6px) calc(var(--sb) + 4px) calc(var(--sl) + 6px); clip-path: polygon(18px 0, calc(100% - 18px) 0, 100% 18px, 100% 100%, 0 100%, 0 18px); }
+  .choice { min-height: 68px; }
+  .choice.hot { min-height: 78px; }
+  .card { left: 0; right: 0; top: auto; bottom: 0; width: auto; height: min(392px, 46vh); max-height: 52%; padding: 16px calc(var(--sr) + 12px) calc(var(--sb) + 6px) calc(var(--sl) + 12px); clip-path: polygon(18px 0, calc(100% - 18px) 0, 100% 18px, 100% 100%, 0 100%, 0 18px); }
   .card::after { top: 0; bottom: auto; background: linear-gradient(90deg, transparent, var(--ember) 22%, var(--molten) 50%, var(--ember) 78%, transparent); }
-  .rail { grid-template-columns: repeat(8, 1fr); margin-bottom: 14px; }
+  .rail { grid-template-columns: repeat(8, 1fr); margin-bottom: 12px; }
   .tx-rail { grid-template-columns: repeat(7, 1fr); margin-bottom: 8px; }
-  .card.tactics { height: min(410px, 50vh); max-height: 52%; padding: 12px calc(var(--sr) + 6px) calc(var(--sb) + 4px) calc(var(--sl) + 6px); }
+  .card.tactics { height: min(410px, 48vh); max-height: 52%; padding: 12px calc(var(--sr) + 12px) calc(var(--sb) + 6px) calc(var(--sl) + 12px); }
   .card.tactics .lesson { flex: 1; min-height: 0; overflow: auto; }
   .card.tactics .lesson h2 { font-size: 22px; margin-bottom: 4px; }
   .card.tactics .lesson p { font-size: 14.5px; line-height: 1.4; }
@@ -385,12 +407,12 @@ body:has(#draw:not([hidden])) #caption { opacity: 0; }
   .card.tactics .nav { padding-top: 10px; }
   .card.tactics .nav .btn, .card.tactics .nav .btn.hot { min-height: 44px; font-size: 15.5px; }
   .rail span { display: none; }
-  .rail button { justify-content: center; height: 44px; }
+  .rail button { justify-content: center; height: 42px; }
   .rail i { width: 30px; height: 34px; font-size: 14px; }
   .lesson { padding-top: 0; border: 0; flex: 1; min-height: 0; overflow: auto; }
-  .lesson h2 { font-size: 26px; }
-  .lesson p { font-size: 16.5px; }
-  .mark { font-size: 15.6vw; }
+  .lesson h2 { font-size: 25px; }
+  .lesson p { font-size: 16px; }
+  .mark { font-size: min(15.6vw, 88px); }
   .plate { left: 50%; transform: translateX(-50%); min-width: min(300px, calc(100vw - 28px)); }
   .plate.timed { min-width: min(332px, calc(100vw - 24px)); }
   .clk { min-width: 70px; height: 38px; padding: 0 9px; }
@@ -405,6 +427,7 @@ body:has(#draw:not([hidden])) #caption { opacity: 0; }
   #toast:has(.btn + .btn) .btn { flex: 1; }
 }
 @media (max-height: 520px) and (orientation: landscape) {
+  #panel { padding-block: 8px; }
   .plate { min-width: 0; padding: 8px 14px 8px 8px; grid-template-columns: 36px auto; }
   .plate.timed { grid-template-columns: 36px auto auto; min-width: 0; padding-right: 8px; }
   .clk { min-width: 62px; height: 34px; padding: 0 8px; }
@@ -413,17 +436,30 @@ body:has(#draw:not([hidden])) #caption { opacity: 0; }
   .who small { display: none; }
   .who { max-width: 130px; font-size: 15px; }
   .pip { width: 13px; height: 15px; }
-  .mark { font-size: 46px; }
-  .sheet { width: min(420px, 40vw); }
-  .end h1 { font-size: 46px; }
-  .sheet > .lead { margin: 6px 0 12px; font-size: 16px; }
-  .home .sheet { width: min(440px, 44vw); }
-  .choice, .choice.hot { min-height: 54px; padding-block: 4px; grid-template-columns: 40px 1fr 18px; }
-  .choice b, .choice.hot b { font-size: 17px; }
-  .choice small { font-size: 13px; }
-  .gem { width: 38px; height: 42px; }
-  .gem svg { width: 23px; height: 23px; }
-  .links { margin-top: 6px; }
+  .mark { font-size: 40px; }
+  .sheet { width: min(420px, 44vw); }
+  .sheet h1 { font-size: 24px; margin-bottom: 2px; }
+  .sheet h1 + p { margin-bottom: 10px; font-size: 13.5px; }
+  .end h1 { font-size: 42px; }
+  .sheet > .lead { margin: 4px 0 10px; font-size: 15px; }
+  .home .sheet { width: min(440px, 45vw); }
+  .stack { gap: 6px; }
+  .choice, .choice.hot { min-height: 46px; padding-block: 3px; grid-template-columns: 36px 1fr 16px; gap: 10px; }
+  .choice b, .choice.hot b { font-size: 16px; }
+  .choice small { font-size: 12.5px; }
+  .gem { width: 34px; height: 38px; }
+  .gem svg { width: 20px; height: 20px; }
+  .field { margin-bottom: 10px; }
+  .field > legend, .field > label { margin-bottom: 4px; font-size: 13px; }
+  .field input[type='text'] { height: 40px; font-size: 15px; }
+  .seg button { min-height: 36px; font-size: 13.5px; }
+  .heat button { font-size: 19px; max-height: 48px; }
+  .about { min-height: 42px; margin-top: 6px; font-size: 13px; }
+  .about b { font-size: 16px; }
+  .btn { min-height: 42px; font-size: 15.5px; }
+  .btn.hot { min-height: 46px; font-size: 17px; }
+  .links { margin-top: 4px; }
+  .link { min-height: 34px; padding: 4px 0; font-size: 14px; }
   .card, .card.tactics { --card-top: var(--st); height: calc(100% - var(--st) - var(--sb)); padding: 12px 16px; }
   .rail { grid-template-columns: repeat(8, 1fr); margin-bottom: 8px; }
   .tx-rail { grid-template-columns: repeat(7, 1fr); margin-bottom: 6px; }
@@ -437,7 +473,7 @@ body:has(#draw:not([hidden])) #caption { opacity: 0; }
   .lesson p { font-size: 15px; }
   .lesson .note { min-height: 42px; margin-top: 6px; font-size: 15px; }
   .nav { padding-top: 6px; }
-  .nav .btn, .nav .btn.hot { min-height: 44px; }
+  .nav .btn, .nav .btn.hot { min-height: 42px; }
   #coach { left: var(--sl); transform: none; width: 270px; padding: 12px 14px; font-size: 14.5px; }
   #coach h2 { font-size: 18px; }
 }
@@ -454,7 +490,7 @@ body:has(#draw:not([hidden])) #caption { opacity: 0; }
 .cap-field.jolt-big { animation: cap-jolt-big 0.28s cubic-bezier(0.16, 0.9, 0.3, 1); }
 @keyframes cap-jolt { 0% { transform: translate(0, 0); } 25% { transform: translate(-2.5px, 2.5px); } 60% { transform: translate(2px, -1.5px); } 100% { transform: translate(0, 0); } }
 @keyframes cap-jolt-big { 0% { transform: translate(0, 0) scale(1); } 20% { transform: translate(-5px, 4px) scale(1.015); } 48% { transform: translate(4px, -3px) scale(1.008); } 100% { transform: translate(0, 0) scale(1); } }
-.cap-slot { position: absolute; left: var(--x); top: var(--y); transform: translate(-50%, -50%) rotate(var(--tilt)) scale(var(--fit, 1)); z-index: var(--z, 2); max-width: min(94vw, 1120px); text-align: center; white-space: nowrap; transition: opacity 0.45s ease, transform 0.45s ease, filter 0.45s ease; }
+.cap-slot { position: absolute; left: var(--x); top: var(--y); transform: translate(-50%, -50%) rotate(var(--tilt)) scale(var(--fit, 1)); z-index: var(--z, 2); text-align: center; white-space: nowrap; transition: opacity 0.45s ease, transform 0.45s ease, filter 0.45s ease; }
 /* Deep volcanic contrast halo behind every forged beat so huge runes pop crisply even over blazing molten lava */
 .cap-slot::before { content: ''; position: absolute; inset: -26% -24%; z-index: -1; border-radius: 999px; background: radial-gradient(ellipse at center, rgba(4, 1, 0, 0.9) 0%, rgba(4, 1, 0, 0.54) 58%, transparent 82%); opacity: 0; transition: opacity 0.25s ease; }
 .cap-slot:has(.cap-ch.in)::before { opacity: 1; }

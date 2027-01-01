@@ -412,14 +412,15 @@ export class Caption {
 
     // Auto-scale oversized multi-word beats and clamp every slot inside safe viewport margins
     const fieldRect = this.field.getBoundingClientRect()
-    const padX = Math.max(16, fieldRect.width * 0.035)
+    const padX = Math.max(14, fieldRect.width * 0.035)
     const padY = Math.max(16, fieldRect.height * 0.045)
     const availW = Math.max(120, fieldRect.width - padX * 2)
     for (let i = 0; i < slots.length; i++) {
       const slot = slots[i]!
       let r = slot.getBoundingClientRect()
-      if (r.width > availW) {
-        slot.style.setProperty('--fit', (availW / r.width).toFixed(3))
+      const trueW = Math.max(r.width, slot.scrollWidth)
+      if (trueW > availW) {
+        slot.style.setProperty('--fit', (availW / trueW).toFixed(3))
         r = slot.getBoundingClientRect()
       }
       let shiftX = 0

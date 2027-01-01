@@ -87,18 +87,18 @@ const clockSeg = () =>
 function layout(): void {
   const w = innerWidth
   const ht = innerHeight
-  const tall = w <= 760 && ht > w
+  const tall = w <= 900 && ht > w
   const inset = { top: 0, bottom: 0, left: 0, right: 0 }
   if (tour) {
     const card = $('tour').querySelector<HTMLElement>('.card')?.getBoundingClientRect()
     if (tall) {
-      inset.top = 40
-      inset.bottom = ht - (card?.top ?? ht * 0.6) + 4
-    } else inset.left = (card?.right ?? 440) - 10
+      inset.top = 24
+      inset.bottom = ht - (card?.top ?? ht * 0.56) + 22
+    } else inset.left = (card?.right ?? 440) + 14
   } else if (stage.rig.menu || !panel.hidden) {
     // the board keeps clear of the panel, whatever its height
-    if (tall) inset.bottom = Math.min(ht * 0.74, Math.max(ht * 0.5, ht - (panel.querySelector('.sheet')?.getBoundingClientRect().top ?? 0)))
-    else inset.left = Math.min(w * 0.42, 560)
+    if (tall) inset.bottom = Math.min(ht * 0.72, Math.max(ht * 0.48, ht - (panel.querySelector('.sheet')?.getBoundingClientRect().top ?? 0)))
+    else inset.left = Math.min(w * 0.44, 560)
   } else if (match) {
     if (tall) {
       inset.top = 150
