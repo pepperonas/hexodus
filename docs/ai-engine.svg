@@ -1,0 +1,194 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1120 620" role="img" aria-label="Hexodus KI-Architektur: Stellungsbewertung, Spielbaum-Suche mit Alpha-Beta-Schnitt und Transpositionstabelle">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#140d0b"/>
+      <stop offset="55%" stop-color="#0d0807"/>
+      <stop offset="100%" stop-color="#180c08"/>
+    </linearGradient>
+    <linearGradient id="ember" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0%" stop-color="#ff6b1f"/>
+      <stop offset="50%" stop-color="#ffb871"/>
+      <stop offset="100%" stop-color="#ff6b1f"/>
+    </linearGradient>
+    <linearGradient id="card" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#1d1411"/>
+      <stop offset="100%" stop-color="#120c0a"/>
+    </linearGradient>
+    <radialGradient id="glow" cx="50%" cy="50%" r="50%">
+      <stop offset="0%" stop-color="#ff7a2f" stop-opacity="0.28"/>
+      <stop offset="100%" stop-color="#ff7a2f" stop-opacity="0"/>
+    </radialGradient>
+    <filter id="softGlow" x="-20%" y="-20%" width="140%" height="140%">
+      <feGaussianBlur stdDeviation="4" result="b"/>
+      <feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge>
+    </filter>
+    <marker id="arr" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+      <path d="M0 1 L9 5 L0 9 Z" fill="#ff9e4a"/>
+    </marker>
+    <marker id="arrDim" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+      <path d="M0 1 L9 5 L0 9 Z" fill="#68574f"/>
+    </marker>
+  </defs>
+
+  <!-- Canvas background -->
+  <rect width="1120" height="620" rx="14" fill="url(#bg)"/>
+  <circle cx="260" cy="300" r="240" fill="url(#glow)"/>
+  <circle cx="820" cy="270" r="240" fill="url(#glow)"/>
+  <rect x="1" y="1" width="1118" height="618" rx="13" fill="none" stroke="#ff9d52" stroke-opacity="0.22" stroke-width="1.5"/>
+
+  <!-- Header -->
+  <text x="36" y="46" fill="#f4eae0" font-family="system-ui, -apple-system, Segoe UI, sans-serif" font-size="22" font-weight="800" letter-spacing="1.2">WIE DIE HEXODUS-KI DEN BESTEN ZUG FINDET</text>
+  <text x="36" y="68" fill="#b9aaa0" font-family="system-ui, -apple-system, Segoe UI, sans-serif" font-size="13.5">100 % im Browser (Web Worker) · Negamax + Alpha-Beta + PVS + LMR + Ruhesuche + 1 Mio. Transpositionstabelle</text>
+  <rect x="36" y="80" width="1048" height="2" fill="url(#ember)" opacity="0.6"/>
+
+  <!-- LEFT PANEL: Board Heatmap & Evaluation -->
+  <g transform="translate(36, 102)">
+    <polygon points="16,0 448,0 448,470 432,486 0,486 0,16" fill="url(#card)" stroke="#ffb871" stroke-opacity="0.26" stroke-width="1.2"/>
+    <text x="20" y="30" fill="#ffb871" font-family="system-ui, -apple-system, sans-serif" font-size="12" font-weight="700" letter-spacing="1.6">1 · STELLUNGSBEWERTUNG (RING-HEATMAP)</text>
+    <text x="20" y="50" fill="#b9aaa0" font-family="system-ui, -apple-system, sans-serif" font-size="12.5">Jede Stellung bekommt einen Punktwert (~1000 Pkt. ≈ 1 Kugel)</text>
+
+    <!-- Stylized 5-ring Hex Heatmap centered at (224, 182) -->
+    <g transform="translate(224, 182)">
+      <!-- Ring 4: Rim (-80) -->
+      <polygon points="0,-108 93.5,-54 93.5,54 0,108 -93.5,54 -93.5,-54" fill="#3a120d" stroke="#ff5e3a" stroke-opacity="0.7" stroke-width="1.8"/>
+      <!-- Ring 3 (+10) -->
+      <polygon points="0,-85 73.6,-42.5 73.6,42.5 0,85 -73.6,42.5 -73.6,-42.5" fill="#4f2214" stroke="#ff823a" stroke-opacity="0.55" stroke-width="1.4"/>
+      <!-- Ring 2 (+55) -->
+      <polygon points="0,-62 53.7,-31 53.7,31 0,62 -53.7,31 -53.7,-31" fill="#823917" stroke="#ffa048" stroke-opacity="0.65" stroke-width="1.4"/>
+      <!-- Ring 1 (+80) -->
+      <polygon points="0,-39 33.8,-19.5 33.8,19.5 0,39 -33.8,19.5 -33.8,-19.5" fill="#c95b19" stroke="#ffc67a" stroke-opacity="0.8" stroke-width="1.4"/>
+      <!-- Ring 0: Center (+90) -->
+      <polygon points="0,-17 14.7,-8.5 14.7,8.5 0,17 -14.7,8.5 -14.7,-8.5" fill="#ffb868" stroke="#fff2d4" stroke-width="1.6" filter="url(#softGlow)"/>
+
+      <!-- Ring score callouts -->
+      <text x="0" y="4" text-anchor="middle" fill="#1c0a02" font-family="ui-monospace, Menlo, monospace" font-size="11" font-weight="800">+90</text>
+      <text x="0" y="-23" text-anchor="middle" fill="#fff4e0" font-family="ui-monospace, Menlo, monospace" font-size="10.5" font-weight="700">+80</text>
+      <text x="0" y="-46" text-anchor="middle" fill="#ffe1be" font-family="ui-monospace, Menlo, monospace" font-size="10.5" font-weight="700">+55</text>
+      <text x="0" y="-69" text-anchor="middle" fill="#f0c09e" font-family="ui-monospace, Menlo, monospace" font-size="10.5" font-weight="700">+10</text>
+      <text x="0" y="-92" text-anchor="middle" fill="#ff8f7a" font-family="ui-monospace, Menlo, monospace" font-size="11" font-weight="800">-80</text>
+
+      <!-- Danger label on rim -->
+      <text x="104" y="-48" fill="#ff8f7a" font-family="system-ui, sans-serif" font-size="11" font-weight="700">Abgrund-Rand</text>
+      <text x="104" y="-33" fill="#b9aaa0" font-family="system-ui, sans-serif" font-size="10.5">−80 Pkt. + Drohung</text>
+      <line x1="93" y1="-44" x2="101" y2="-44" stroke="#ff8f7a" stroke-width="1.2"/>
+
+      <text x="-104" y="4" text-anchor="end" fill="#ffd9a8" font-family="system-ui, sans-serif" font-size="11" font-weight="700">Zentrum</text>
+      <text x="-104" y="19" text-anchor="end" fill="#b9aaa0" font-family="system-ui, sans-serif" font-size="10.5">Dominanz +90</text>
+      <line x1="-18" y1="0" x2="-99" y2="0" stroke="#ffd9a8" stroke-dasharray="3 3" stroke-opacity="0.7" stroke-width="1.1"/>
+    </g>
+
+    <!-- 5 Factors Table -->
+    <g transform="translate(20, 314)" font-family="system-ui, -apple-system, sans-serif" font-size="12.5">
+      <rect x="0" y="0" width="408" height="28" rx="4" fill="#291a15"/>
+      <text x="10" y="18" fill="#ffd9a8" font-weight="700">Kugelverlust (1.–6.)</text>
+      <text x="398" y="18" text-anchor="end" fill="#ff9642" font-family="ui-monospace, Menlo, monospace" font-weight="700">1000 → 6400 → Sieg</text>
+
+      <rect x="0" y="32" width="408" height="28" rx="4" fill="#1b120f"/>
+      <text x="10" y="50" fill="#f4eae0" font-weight="600">Zentrumsnähe (Ring 0–4)</text>
+      <text x="398" y="50" text-anchor="end" fill="#ffb871" font-family="ui-monospace, Menlo, monospace">+90 / +80 / +55 / +10 / −80</text>
+
+      <rect x="0" y="64" width="408" height="28" rx="4" fill="#291a15"/>
+      <text x="10" y="82" fill="#f4eae0" font-weight="600">Zusammenhalt (Nachbarn)</text>
+      <text x="398" y="82" text-anchor="end" fill="#9cd89b" font-family="ui-monospace, Menlo, monospace">+9 je eigenem Paar</text>
+
+      <rect x="0" y="96" width="408" height="28" rx="4" fill="#1b120f"/>
+      <text x="10" y="114" fill="#f4eae0" font-weight="600">Gegner spalten</text>
+      <text x="398" y="114" text-anchor="end" fill="#9cd89b" font-family="ui-monospace, Menlo, monospace">+14 je eingeklemmter Kugel</text>
+
+      <rect x="0" y="128" width="408" height="28" rx="4" fill="#291a15"/>
+      <text x="10" y="146" fill="#ff9f8e" font-weight="700">Rand-Bedrohung (Sumito)</text>
+      <text x="398" y="146" text-anchor="end" fill="#ff765c" font-family="ui-monospace, Menlo, monospace" font-weight="700">−90 wenn abschiebbar</text>
+    </g>
+  </g>
+
+  <!-- RIGHT PANEL: Game Tree, Alpha-Beta Pruning & Pipeline -->
+  <g transform="translate(504, 102)">
+    <polygon points="16,0 580,0 580,470 564,486 0,486 0,16" fill="url(#card)" stroke="#ffb871" stroke-opacity="0.26" stroke-width="1.2"/>
+    <text x="20" y="30" fill="#ffb871" font-family="system-ui, -apple-system, sans-serif" font-size="12" font-weight="700" letter-spacing="1.6">2 · SPIELBAUM-SUCHE &amp; ALPHA-BETA-SCHNITT</text>
+    <text x="20" y="50" fill="#b9aaa0" font-family="system-ui, -apple-system, sans-serif" font-size="12.5">Iterative Vertiefung (Tiefe 1 → 2 → 3 → … bis Zeitlimit) prüft beste Züge zuerst</text>
+
+    <!-- Tree visualization -->
+    <g transform="translate(0, 62)">
+      <!-- Depth labels on left -->
+      <text x="18" y="34" fill="#ffb871" font-family="ui-monospace, Menlo, monospace" font-size="11" font-weight="700">ICH</text>
+      <text x="18" y="114" fill="#c7b7ad" font-family="ui-monospace, Menlo, monospace" font-size="11" font-weight="700">GEGNER</text>
+      <text x="18" y="196" fill="#ffb871" font-family="ui-monospace, Menlo, monospace" font-size="11" font-weight="700">ICH</text>
+
+      <!-- Edges Level 0 -> 1 -->
+      <line x1="295" y1="42" x2="170" y2="96" stroke="#ff9d4a" stroke-width="2.6" marker-end="url(#arr)"/>
+      <line x1="295" y1="42" x2="360" y2="96" stroke="#9e8578" stroke-width="1.6" marker-end="url(#arrDim)"/>
+      <line x1="295" y1="42" x2="495" y2="96" stroke="#574741" stroke-width="1.4" stroke-dasharray="4 4"/>
+
+      <!-- Edges Level 1 -> 2 (Left branch - Best PV) -->
+      <line x1="170" y1="126" x2="118" y2="178" stroke="#ff9d4a" stroke-width="2.4" marker-end="url(#arr)"/>
+      <line x1="170" y1="126" x2="218" y2="178" stroke="#9e8578" stroke-width="1.5" marker-end="url(#arrDim)"/>
+
+      <!-- Edges Level 1 -> 2 (Mid branch - Alpha-Beta Cutoff!) -->
+      <line x1="360" y1="126" x2="318" y2="178" stroke="#ff765c" stroke-width="1.8" marker-end="url(#arrDim)"/>
+      <line x1="360" y1="126" x2="418" y2="178" stroke="#5a3631" stroke-width="1.5" stroke-dasharray="4 4"/>
+
+      <!-- Red scissors / cut line across pruned branch -->
+      <line x1="380" y1="145" x2="404" y2="165" stroke="#ff5a3c" stroke-width="2.4"/>
+      <line x1="404" y1="145" x2="380" y2="165" stroke="#ff5a3c" stroke-width="2.4"/>
+      <rect x="424" y="132" width="136" height="40" rx="6" fill="#2c110d" stroke="#ff5a3c" stroke-opacity="0.7" stroke-width="1.1"/>
+      <text x="492" y="149" text-anchor="middle" fill="#ff9480" font-family="system-ui, sans-serif" font-size="11.5" font-weight="700">α-β-Schnitt!</text>
+      <text x="492" y="164" text-anchor="middle" fill="#c9a8a0" font-family="system-ui, sans-serif" font-size="10.5">← Gegner widerlegt Zug</text>
+
+      <!-- Root node -->
+      <rect x="225" y="12" width="140" height="32" rx="6" fill="#ff7a2f" stroke="#ffe1bc" stroke-width="1.5"/>
+      <text x="295" y="32" text-anchor="middle" fill="#1c0a02" font-family="system-ui, sans-serif" font-size="12.5" font-weight="800">Aktuelles Brett</text>
+
+      <!-- Level 1 nodes -->
+      <rect x="108" y="96" width="124" height="30" rx="6" fill="#3a2013" stroke="#ffb871" stroke-width="1.6"/>
+      <text x="170" y="115" text-anchor="middle" fill="#ffe8cc" font-family="ui-monospace, Menlo, monospace" font-size="11.5" font-weight="700">Zug A  +210</text>
+
+      <rect x="302" y="96" width="116" height="30" rx="6" fill="#241714" stroke="#8c756b" stroke-width="1.2"/>
+      <text x="360" y="115" text-anchor="middle" fill="#d9c6bc" font-family="ui-monospace, Menlo, monospace" font-size="11.5">Zug B  ≤−140</text>
+
+      <rect x="444" y="96" width="108" height="30" rx="6" fill="#19110f" stroke="#52443e" stroke-dasharray="3 3" stroke-width="1.2"/>
+      <text x="498" y="115" text-anchor="middle" fill="#82726a" font-family="system-ui, sans-serif" font-size="11">LMR: flacher</text>
+
+      <!-- Level 2 nodes -->
+      <rect x="74" y="178" width="88" height="28" rx="5" fill="#2d1911" stroke="#ffb871" stroke-width="1.4"/>
+      <text x="118" y="196" text-anchor="middle" fill="#ffd9a8" font-family="ui-monospace, Menlo, monospace" font-size="11" font-weight="700">PV  +210</text>
+
+      <rect x="176" y="178" width="84" height="28" rx="5" fill="#1c1210" stroke="#78665e" stroke-width="1.1"/>
+      <text x="218" y="196" text-anchor="middle" fill="#bba9a0" font-family="ui-monospace, Menlo, monospace" font-size="11">+340</text>
+
+      <rect x="274" y="178" width="88" height="28" rx="5" fill="#2d120e" stroke="#ff6c52" stroke-width="1.3"/>
+      <text x="318" y="196" text-anchor="middle" fill="#ff9e8c" font-family="ui-monospace, Menlo, monospace" font-size="11" font-weight="700">−140 !</text>
+
+      <rect x="376" y="178" width="84" height="28" rx="5" fill="#170f0e" stroke="#473733" stroke-dasharray="3 3"/>
+      <text x="418" y="196" text-anchor="middle" fill="#6b5852" font-family="system-ui, sans-serif" font-size="10.5">übersprungen</text>
+    </g>
+
+    <!-- 4 Turbo-Boosters Grid -->
+    <text x="20" y="302" fill="#ffb871" font-family="system-ui, -apple-system, sans-serif" font-size="12" font-weight="700" letter-spacing="1.6">3 · BESCHLEUNIGER FÜR MEHR SUCHTIEFE</text>
+
+    <g transform="translate(20, 314)" font-family="system-ui, -apple-system, sans-serif">
+      <!-- Box 1 -->
+      <rect x="0" y="0" width="262" height="72" rx="6" fill="#211613" stroke="#ffb871" stroke-opacity="0.22"/>
+      <text x="12" y="21" fill="#ffd9a8" font-size="12.5" font-weight="700">Zug-Sortierung (Move Ordering)</text>
+      <text x="12" y="39" fill="#c7b7ad" font-size="11.5">1. TT-Bestzug · 2. Abstoß (Sumito)</text>
+      <text x="12" y="56" fill="#c7b7ad" font-size="11.5">3. Schieben · 4. Killer &amp; History-Heuristik</text>
+
+      <!-- Box 2 -->
+      <rect x="276" y="0" width="264" height="72" rx="6" fill="#211613" stroke="#ffb871" stroke-opacity="0.22"/>
+      <text x="288" y="21" fill="#ffd9a8" font-size="12.5" font-weight="700">Transpositionstabelle (2²⁰ ≈ 1 Mio.)</text>
+      <text x="288" y="39" fill="#c7b7ad" font-size="11.5">64-Bit Zobrist-Hash merkt sich Stellungen</text>
+      <text x="288" y="56" fill="#c7b7ad" font-size="11.5">über Zugumstellungen &amp; ganze Partie hinweg</text>
+
+      <!-- Box 3 -->
+      <rect x="0" y="84" width="262" height="72" rx="6" fill="#211613" stroke="#ffb871" stroke-opacity="0.22"/>
+      <text x="12" y="105" fill="#ffd9a8" font-size="12.5" font-weight="700">Ruhesuche (Quiescence)</text>
+      <text x="12" y="123" fill="#c7b7ad" font-size="11.5">Rechnet am Ende alle direkten Kugel-Stürze</text>
+      <text x="12" y="140" fill="#c7b7ad" font-size="11.5">zu Ende → kein blinder „Horizont-Effekt“</text>
+
+      <!-- Box 4 -->
+      <rect x="276" y="84" width="264" height="72" rx="6" fill="#211613" stroke="#ffb871" stroke-opacity="0.22"/>
+      <text x="288" y="105" fill="#ffd9a8" font-size="12.5" font-weight="700">Web Worker + Vorausdenken (Ponder)</text>
+      <text x="288" y="123" fill="#c7b7ad" font-size="11.5">Läuft im eigenen Thread (60 FPS UI bleibt</text>
+      <text x="288" y="140" fill="#c7b7ad" font-size="11.5">flüssig) und denkt in Gegner-Zugzeit voraus</text>
+    </g>
+  </g>
+</svg>

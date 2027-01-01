@@ -2,16 +2,23 @@
 
 [![Version](https://img.shields.io/badge/version-v0.4.2-ff7a2f?style=flat-square&labelColor=140e0d)](https://github.com/pepperonas/hexodus/releases)
 [![Live](https://img.shields.io/badge/live-hexodus.celox.io-ffb871?style=flat-square&labelColor=140e0d)](https://hexodus.celox.io)
-[![Lines of Code](https://img.shields.io/badge/LoC-10.5k-d96524?style=flat-square&labelColor=140e0d)](#entwickeln)
-[![Unit Tests](https://img.shields.io/badge/unit%20tests-60%20passing-2f6b45?style=flat-square&labelColor=140e0d)](#entwickeln)
+[![Lines of Code](https://img.shields.io/badge/LoC-10.6k%20prod%20%C2%B7%2012.5k%20total-d96524?style=flat-square&labelColor=140e0d)](#entwickeln)
+[![Unit Tests](https://img.shields.io/badge/unit%20tests-60%20passing%20(8%20suites)-2f6b45?style=flat-square&labelColor=140e0d)](#entwickeln)
 [![E2E Tests](https://img.shields.io/badge/e2e-17%20browser%20flows-2f6b45?style=flat-square&labelColor=140e0d)](#entwickeln)
+[![AI Engine](https://img.shields.io/badge/KI-Negamax%20%C2%B7%20%CE%B1--%CE%B2%20%C2%B7%201M%20TT-8a3a18?style=flat-square&labelColor=140e0d)](#wie-die-ki-den-besten-zug-findet)
 [![Stack](https://img.shields.io/badge/stack-Three.js%20%C2%B7%20TypeScript%20%C2%B7%20Node-4a3832?style=flat-square&labelColor=140e0d)](#entwickeln)
 [![PWA](https://img.shields.io/badge/PWA-offline%20ready-6a4b3e?style=flat-square&labelColor=140e0d)](https://hexodus.celox.io)
 
 Kugel-Duell auf einem sechseckigen Obsidianbrett über einem Lava-Abgrund. Wer zuerst sechs gegnerische Kugeln vom Brett schiebt, gewinnt.
 **Live: https://hexodus.celox.io** · v0.4.2 (SemVer 2.0.0) · Three.js, TypeScript, Node.
 
-![Hexodus](docs/hexodus.jpg)
+[![Hexodus – Jetzt live spielen](docs/hexodus.jpg)](https://hexodus.celox.io)
+
+<p align="center">
+  <a href="https://hexodus.celox.io">
+    <img src="docs/gameplay.jpg" alt="Hexodus 3D-Spielbrett im Vulkan-Abgrund" width="820" />
+  </a>
+</p>
 
 ## Was es kann
 
@@ -34,6 +41,58 @@ Kugel-Duell auf einem sechseckigen Obsidianbrett über einem Lava-Abgrund. Wer z
 | Ziehen | leuchtendes Feld oder gegnerische Kugel antippen, oder die gewählten Kugeln in die Richtung ziehen |
 | Kamera | neben den Kugeln ziehen, Mausrad oder zwei Finger |
 | Tastatur | Pfeile + Enter wählen, `Q E D C Z A` (Lage auf der US-Tastatur) ziehen in die sechs Richtungen, `U` nimmt zurück (online: fragt den Gegner) |
+
+## Wie die KI den besten Zug findet
+
+Die Hexodus-KI ist eine klassische, hochoptimierte **Spielbaum-Engine** (`shared/ai/search.ts`), die komplett lokal in einem eigenen Browser-Thread (`client/src/ai-worker.ts`) rechnet – ohne Server, ohne neuronales Netz, dafür deterministisch schnell und offline-fähig.
+
+![Wie die Hexodus-KI den besten Zug findet](docs/ai-engine.svg)
+
+### 1. Wie die KI eine Stellung „sieht“ (Bewertungsfunktion)
+
+Um zwei Züge vergleichen zu können, übersetzt die KI jedes Brett in eine einzige Zahl (grob **1.000 Punkte ≈ eine Kugel**). Fünf Faktoren fließen ein (`WEIGHTS` in `shared/ai/search.ts`):
+
+1. **Verlorene Kugeln (progressiv):** Die erste Kugel ist `1.000` Punkte wert, die zweite `2.100`, die dritte `3.300`, die vierte `4.700`, die fünfte `6.400`, die sechste bedeutet **sofortigen Sieg (`1.000.000`)**. Je näher am Sieg oder an der Niederlage, desto wichtiger wird jede einzelne Kugel.
+2. **Zentrumskontrolle (Ring-Heatmap):** Jedes Feld hat einen festen Positionswert nach Abstand zur Mitte – `+90` im Zentrum, `+80`, `+55`, `+10` nach außen und **`−80` direkt am Abgrund**. So drängt die KI instinktiv in die Mitte und treibt den Gegner an den Rand.
+3. **Zusammenhalt (`+9` je eigenem Nachbarpaar):** Eng verbundene Kugeln bilden einen stabilen Block und liefern mehr Schubkraft (2er- und 3er-Reihen).
+4. **Gegner spalten (`+14`):** Steht eine gegnerische Kugel eingeklemmt zwischen zwei eigenen auf einer Linie, zerfällt die gegnerische Formation.
+5. **Akute Rand-Bedrohung (`−90`):** Steht eine Kugel am Abgrund und hat der Gegner dahinter bereits eine Übermacht (2 gegen 1 oder 3 gegen 1/2), zieht die KI sofort Punkte ab – sie erkennt die Gefahr schon, bevor die Kugel fällt.
+
+### 2. Wie sie in die Zukunft rechnet (Spielbaum & Alpha-Beta-Schnitt)
+
+In jeder Stellung gibt es typischerweise **50 bis 100 legale Züge**. Alle Kombinationen stumpf sechs Halbzüge tief durchzurechnen, würde hunderte Milliarden Stellungen bedeuten. Deshalb kombiniert Hexodus mehrere klassische Schach-Engine-Techniken:
+
+```mermaid
+flowchart LR
+  A["Aktuelles Brett<br/>(Web Worker)"] --> B["Iterative Vertiefung<br/>Tiefe 1 → 2 → 3 → …"]
+  B --> C["Zug-Sortierung<br/>TT-Bestzug · Abstoß · Schieben<br/>Killer &amp; History"]
+  C --> D["Negamax + Alpha-Beta<br/>+ PVS &amp; LMR"]
+  D -->|"Tiefe = 0"| E["Ruhesuche (Quiescence)<br/>direkte Abstöße zu Ende rechnen"]
+  D <-->|"64-Bit Zobrist-Hash"| F[("Transpositionstabelle<br/>1.048.576 Einträge")]
+  D -->|"Zeit abgelaufen"| G["Bester Zug<br/>(+ erwartete Antwort für Ponder)"]
+```
+
+- **Iterative Vertiefung:** Die KI sucht zuerst 1 Halbzug tief, dann 2, 3, 4 … bis das Zeitbudget abläuft. Der beste Zug aus Tiefe `d` wird in Tiefe `d+1` als allererstes geprüft – das macht den nächsten Durchlauf dramatisch schneller und garantiert, dass bei Zeitablauf sofort ein ausgereifter Zug vorliegt.
+- **Negamax + Alpha-Beta-Schnitt:** Die KI geht davon aus, dass beide Seiten optimal spielen. Sobald sie für einen eigenen Zug eine gegnerische Antwort findet, die klar schlechter ist als eine bereits bekannte Alternative, **schneidet sie den gesamten restlichen Teilbaum sofort ab** – oft werden dadurch über 99 % aller Varianten übersprungen, ohne dass sich das Ergebnis ändert.
+- **Zug-Sortierung (Move Ordering):** Alpha-Beta schneidet umso früher ab, je besser der zuerst geprüfte Zug ist. Deshalb sortiert die KI jeden Knoten: (1) gemerkter Bestzug aus der Tabelle, (2) Züge, die eine Kugel in die Lava stoßen, (3) sonstige Schiebezüge, (4) *Killer-Züge* (die in derselben Suchtiefe gerade stark waren) und *History-Heuristik*, plus Bonus Richtung Zentrum.
+- **PVS & LMR (Principal Variation Search & Late Move Reductions):** Der wahrscheinlich beste Zug wird mit vollem Suchfenster geprüft; spätere, ruhige Züge (ohne Schieben) werden erst 1–2 Halbzüge flacher angetestet und nur dann voll nachgerechnet, wenn sie überraschend stark abschneiden.
+- **Ruhesuche (Quiescence):** Am Ende der regulären Suchtiefe bricht die KI nicht blind ab, sondern rechnet alle unmittelbaren **Kugel-Abstöße** weiter zu Ende. So tappt sie nicht in den „Horizont-Effekt“ (einen vermeintlich guten Zug spielen, bei dem im aller­nächsten Zug eine eigene Kugel fällt).
+- **Transpositionstabelle (1.048.576 Einträge):** Über zwei unabhängige 32-Bit-**Zobrist-Hashes** (inkl. Spielstand und Zugrecht) merkt sich die KI jede bereits berechnete Stellung. Erreicht sie dasselbe Brett über eine andere Zugfolge erneut – oder im nächsten Zug der Partie –, liest sie das Ergebnis in O(1) direkt aus dem Speicher.
+- **Hintergrund-Thread & Vorausdenken (Ponder):** Alles läuft im Web Worker (`client/src/ai-worker.ts`), sodass die 3D-Szene bei 60 FPS bleibt. Im Autopilot-Modus schätzt die KI sogar während deiner Bedenkzeit deinen wahrscheinlichsten Zug und rechnet die Folge-Stellung schon bis zu 24 Sekunden lang vor.
+
+### 3. Die fünf Schwierigkeitsstufen (`shared/ai/levels.ts`)
+
+Schwächere Stufen sind nicht einfach „künstlich verzögert“, sondern blicken weniger tief voraus und streuen gezielt menschliche Ungenauigkeiten ein:
+
+| Stufe | Name | Modus | Suchtiefe | Zeitlimit | Ungenauigkeit / Patzer |
+|---:|---|---|---:|---:|---|
+| 1 | **Funke** | `noisy` | 1 Halbzug | sofort | ±160 Pkt. Rauschen · 30 % Zufallszug |
+| 2 | **Glut** | `noisy` | 2 Halbzüge | sofort | ±70 Pkt. Rauschen · 8 % Zufallszug |
+| 3 | **Flamme** | `noisy` | 3 Halbzüge | sofort | ±18 Pkt. Rauschen · keine Patzer |
+| 4 | **Inferno** | `best` | bis 4 Halbzüge | 1,0 s | spielt optimal (erste 4 Halbzüge leicht variiert) |
+| 5 | **Hexodus** | `best` | bis 30 Halbzüge | 2,5 s | volle Engine inkl. TT, PVS, LMR & Ruhesuche |
+| — | **Zughilfe** | `hint` | bis 30 Halbzüge | 1,5 s | volle Engine auf separater Transpositionstabelle |
+| — | **Autopilot** | `master` | bis 30 Halbzüge | 4,0 s + Ponder | volle Engine + bis 24 s Vorausdenken |
 
 ## Der Autopilot (geheim)
 
@@ -72,7 +131,7 @@ Kein Remis nach Originalregel; hier endet eine Partie remis bei dreifacher Stell
 
 ## Laden
 
-Der Ladebildschirm steht fertig in der HTML-Seite und erscheint, bevor eine Zeile Spielcode angekommen ist. Das Brett zeichnet sich, und seine 61 Mulden entzünden sich mit dem echten Fortschritt (geladene Bytes und erledigte Arbeit). Danach öffnet sich ein Sechseck zur Szene.
+Der Ladebildschirm steht fertig in der HTML-Seite und erscheint, bevor eine Zeile Spielcode angekommen ist. Das schwebende 3D-Hexbrett zeichnet sich mit pulsierenden Schockwellen-Ringen, seine 61 Mulden entzünden sich Ring für Ring mit dem echten Fortschritt (geladene Bytes und erledigte Arbeit), während geschmiedete Funkenstreifen aufsteigen und Glutlicht durch den Schriftzug läuft. Danach öffnet sich ein glühendes Sechseck direkt in die 3D-Szene.
 
 Gemessen gegen die Fassung davor, abwechselnd auf demselben, stark ausgelasteten Rechner (Median):
 
@@ -94,6 +153,19 @@ Eine hinausgeschobene Kugel fällt nach echter Starrkörper-Physik (`client/src/
 Alle 350 MP3-Dateien unter `client/public/voices/` werden von `tools/generate-voices.py` erzeugt (`uvx --from edge-tts python3 tools/generate-voices.py`): 100 Sturz-Sprüche in beiden Stimmen (`m/` für Onyx, `f/` für Perle), 50 Begrüßungen beim Start (`greet/m/`, `greet/f/`) und je 25 Spielende-Sprüche (`end/m/` für Onyx-Sieg, `end/f/` für Perle-Sieg). Während gesprochen wird, schlagen die Worte in der lokal gebündelten Dark-Gothic-Fraktur „Pirata One“ Buchstabe für Buchstabe im Takt der echten Sprach-Hüllkurve (inkl. Pausenerkennung, Live-Stimmglühen, Schmiede-Funkenstreifen, Basalt-Splittern und aufsteigender Glut-Asche) ein (`client/src/ui/caption.ts`) – für Onyx in Glut-Gold und für Perle in hellem Elfenbein-Bernstein. Die Audiodateien werden nicht beim Installieren des Service Workers vorgeladen, sondern erst im Spiel nach Bedarf geladen; der jeweils nächste Spruch liegt bereits im Hintergrund bereit.
 
 ## Entwickeln
+
+### Codebasis & Tests
+
+| Bereich | Dateien | Zeilen (LoC) | Inhalt |
+|---|---:|---:|---|
+| `client/src/` | 39 | 9.069 | 3D-Szene, Shader, Physik, Audio, UI, Boot, Web Worker |
+| `shared/` | 9 | 936 | Spielregeln, Zuggenerator, KI-Engine, Protokoll |
+| `server/` | 6 | 550 | WebSocket-Räume, Zugprüfung, CSP, Live-Server |
+| **Produktivcode gesamt** | **54** | **10.555** | |
+| `tests/` | 8 | 995 | **60 Unit-Tests** (Regeln, KI, Physik, Auswahl, Server, Protokoll, Boot/SemVer, Stimmen) |
+| `e2e/` | 3 | 653 | **17 E2E-Browser-Abläufe** (Playwright) |
+| `tools/` | 7 | 331 | Build-Plugins, Boot-HTML, Icons, OG-Renderer, KI-Arena |
+| **Repository gesamt** | **72** | **12.534** | |
 
 ```bash
 npm install
