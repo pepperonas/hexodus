@@ -486,14 +486,26 @@ assert len(END_PEARL_QUOTES_EN) == 25
 
 VOICES = {
     "de": {
-        "m": ("de-DE-ChristophNeural", "-14%", "-11Hz"),
-        "f": ("de-DE-TanjaNeural", "-14%", "-8Hz"),
+        "m": ("de-DE-ChristophNeural", "-5%", "-4Hz"),
+        "f": ("de-DE-TanjaNeural", "-4%", "-3Hz"),
     },
     "en": {
         "m": ("en-US-ChristopherNeural", "-14%", "-11Hz"),
         "f": ("en-US-AriaNeural", "-14%", "-8Hz"),
     },
 }
+
+
+def tts_text(text: str, lang: str) -> str:
+    """Normalize punctuation and German homographs for natural Neural-TTS intonation (display captions stay untouched)."""
+    if lang != "de":
+        return text
+    s = text.replace("Weg damit", "Weck damit")
+    s = s.replace("Schade … eigentlich", "Schade. Eigentlich")
+    s = s.replace("siegreich … Perle", "siegreich: Perle")
+    s = s.replace(" … gegen ", ". Gegen ")
+    s = s.replace(" … ", ", ")
+    return s
 
 
 def make_ir(path: Path, duration: float, decay_pow: float, fc_start: float, fc_end: float, seed: int, force: bool = False) -> None:
@@ -595,10 +607,11 @@ async def synth_one(sem: asyncio.Semaphore, tag: str, lang: str, gender: str, ou
 
     target_dry = DRY_DIR / f"{tag}.mp3"
     voice, rate, pitch = VOICES[lang][gender]
+    spoken = tts_text(text, lang)
     async with sem:
         for attempt in range(5):
             try:
-                comm = edge_tts.Communicate(text, voice=voice, rate=rate, pitch=pitch)
+                comm = edge_tts.Communicate(spoken, voice=voice, rate=rate, pitch=pitch)
                 await comm.save(str(target_dry))
                 if target_dry.exists() and target_dry.stat().st_size > 1500:
                     return

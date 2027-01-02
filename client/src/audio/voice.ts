@@ -26,7 +26,7 @@ export const voiceForWinner = (winner: Color): VoiceGender => (winner === BLACK 
 
 const pad3 = (id: number): string => String(id).padStart(3, '0')
 const base = (lang: Lang): string => (lang === 'en' ? './voices/en' : './voices')
-const ver = (lang: Lang): string => (lang === 'en' ? '?v=1' : '?v=3')
+const ver = (lang: Lang): string => (lang === 'en' ? '?v=1' : '?v=4')
 export const voiceUrl = (gender: VoiceGender, id: number, lang: Lang = 'de'): string => `${base(lang)}/${gender}/${pad3(id)}.mp3${ver(lang)}`
 export const greetUrl = (gender: VoiceGender, id: number, lang: Lang = 'de'): string => `${base(lang)}/greet/${gender}/${pad3(id)}.mp3${ver(lang)}`
 export const endUrl = (gender: VoiceGender, id: number, lang: Lang = 'de'): string => `${base(lang)}/end/${gender}/${pad3(id)}.mp3${ver(lang)}`
