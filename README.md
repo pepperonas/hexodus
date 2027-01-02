@@ -142,6 +142,22 @@ Gemessen gegen die Fassung davor, abwechselnd auf demselben, stark ausgelasteten
 | Rechner, ohne Netzverzögerung | 0,47 → 0,06 s | 0,46 → 0,28 s | 256 ms → keine über 50 ms |
 | Handyprofil: 9 Mbit/s, 60 ms, CPU vierfach gedrosselt | 2,3 → 0,33 s | 2,6 → 1,5 s | 1,4 → 0,15 s |
 
+### Ladegröße
+
+Bis die komplette 3D-Szene spielbereit steht, gehen nur **~0,89 MB** (911 KB mit Brotli/Gzip; 1,55 MB unkomprimiert) über das Netz:
+
+| Anteil | Über Netz | Unkomprimiert | Inhalt |
+|---|---:|---:|---|
+| Gesteins-Texturen | **661 KB** | 661 KB | `basalt.webp` (340 KB) + `crust.webp` (321 KB) |
+| Three.js (tree-shaken) | **113 KB** | 568 KB | 3D-Engine (Brotli) |
+| App, KI & Worker | **85 KB** | 263 KB | Spielcode, KI-Worker, Ground-Worker, Boot |
+| Schriften (3 Fonts) | **41 KB** | 41 KB | `Figtree`, `Oxanium`, `Pirata One` (`woff2`) |
+| HTML & CSS | **12 KB** | 54 KB | `index.html` inkl. Boot-Screen + `index.css` |
+| **Erstladen gesamt** | **~0,89 MB** | **1,55 MB** | **+ 1 Begrüßungs-Clip (~80 KB) → unter 1 MB** |
+
+- **PWA-Offline-Precache:** Der Service Worker (`tools/sw-precache.ts`) speichert im Hintergrund genau 25 Dateien (App + Icons + Rechtsseiten = **~1,03 MB**). Beim zweiten Besuch werden 0 KB geladen.
+- **Stimmen (On-Demand):** Die 700 Sprachdateien (350 DE = 28,6 MB, 350 EN = 27,0 MB) sind vom Precache ausgeschlossen und werden erst bei Bedarf geladen (**Ø ~80 KB** je Spruch).
+
 ## Bildquellen
 
 Gestein im Hintergrund: „Dark Rock“ und „Rock Boulder Cracked“ von [Poly Haven](https://polyhaven.com) (CC0), je zu einer Textur gepackt (`client/src/render/tex`: Rot und Grün = Normale, Blau = Helligkeit bzw. Risse). Alles andere entsteht im Programm: Der Lavasee ist eine kleine Strömungsrechnung auf der Grafikkarte (Hitze, Kruste, Risse, Wellen), und stürzende Kugeln reißen darin wirklich Löcher auf.
