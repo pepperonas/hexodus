@@ -1,11 +1,13 @@
 import * as THREE from 'three'
+import { FXAAPass } from 'three/addons/postprocessing/FXAAPass.js'
+import { cinemaLens } from './cinema.ts'
 import { BokehPass } from 'three/addons/postprocessing/BokehPass.js'
 import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js'
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js'
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js'
 import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js'
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js'
-import { cellAt, CELLS, newGame, next, OFF, type Color, type Effect } from '../../../shared/game/index.ts'
+import { cellAt, CELLS, newGame, next, OFF, WHITE, type Color, type Effect } from '../../../shared/game/index.ts'
 import { makeAbyss, type Abyss } from './abyss.ts'
 import { makeBoard, type Board } from './board.ts'
 import { Rig } from './camera.ts'
@@ -13,8 +15,8 @@ import { APOTHEM, BOWL_DEPTH, cellAtPoint, edgeAt, LAVA_Y, MARBLE_R, REST_Y, VX,
 import type { GroundData } from './ground.ts'
 import { G, plunge, read } from './physics.ts'
 import { shared } from './glsl.ts'
-import { ghostMaterial, marbleGeometry, marbleMaterial, marblePositions, type MarbleMat } from './marbles.ts'
-import { AutoQuality, firstGuess, QUALITY, type Quality, type QualitySetting } from './quality.ts'
+import { closeMarble, ghostMaterial, marbleGeometry, marbleMaterial, marblePositions, pearlSlots, type MarbleMat } from './marbles.ts'
+import { cinemaRatio, CinemaScale, AutoQuality, firstGuess, QUALITY, type Quality, type QualitySetting } from './quality.ts'
 
 interface Marble {
   mesh: THREE.Mesh<THREE.SphereGeometry, MarbleMat>
@@ -111,6 +113,8 @@ export class Stage {
   private bloom: UnrealBloomPass | null = null
   private grade: ShaderPass | null = null
   quality: Quality = QUALITY.high
+  private scale: CinemaScale | null = null
+  private lens: ShaderPass | null = null
   private auto: AutoQuality | null = null
   private last = 0
   private slowmo = 1
@@ -306,16 +310,23 @@ export class Stage {
     this.key.shadow.mapSize.set(q.shadow, q.shadow)
     this.key.shadow.map?.dispose()
     this.key.shadow.map = null
-    this.abyss.setDensity(q.embers)
+    const cinema = q.name === 'cinematic'
+    this.scale = cinema ? new CinemaScale() : null
+    this.lens = null
+    shared.uCinema.value = cinema ? 1 : 0
+    this.abyss.setDensity(q.embers, cinema)
+    for (const m of this.marbles) m.mesh.geometry = cinema && m.cell === OFF ? closeMarble() : marbleGeometry()
     for (const p of this.composer?.passes ?? []) p.dispose()
     this.composer?.dispose()
     this.composer = this.bokeh = this.bloom = this.grade = null
     if (q.bloom) {
       const target = new THREE.WebGLRenderTarget(4, 4, { type: THREE.HalfFloatType, samples: q.msaa })
+      if (cinema) target.depthTexture = new THREE.DepthTexture(4, 4)
       const c = (this.composer = new EffectComposer(this.renderer, target))
+      c.setPixelRatio(1)
       c.addPass(new RenderPass(this.scene, this.camera))
-      if (q.dof) c.addPass((this.bokeh = new BokehPass(this.scene, this.camera, { focus: 14, aperture: 0.00055, maxblur: 0.0055 })))
-      c.addPass(new ShaderPass(Limit))
+      if (q.dof && !cinema) c.addPass((this.bokeh = new BokehPass(this.scene, this.camera, { focus: 14, aperture: 0.00055, maxblur: 0.0055 })))
+      c.addPass(cinema ? (this.lens = cinemaLens()) : new ShaderPass(Limit))
       c.addPass((this.bloom = new UnrealBloomPass(new THREE.Vector2(4, 4), 0.3, 0.55, 0.62)))
       // a soft threshold: with a hard one whole patches of lava switch their halo on and off as they breathe
       ;(this.bloom.highPassUniforms as Record<string, THREE.IUniform>).smoothWidth!.value = 0.95
@@ -323,19 +334,24 @@ export class Stage {
       const bright = this.bloom.materialHighPassFilter
       bright.fragmentShader = bright.fragmentShader.replace(/\}\s*$/, 'vec2 rim = smoothstep(vec2(0.0), vec2(0.05), min(vUv, 1.0 - vUv)); gl_FragColor.rgb *= rim.x * rim.y; }')
       c.addPass((this.grade = new ShaderPass(Vignette)))
+      if (cinema) c.addPass(new FXAAPass())
       c.addPass(new OutputPass())
     }
     this.resize()
   }
 
   resize(): void {
+    if (this.scale) this.scale = new CinemaScale()
+    this.sizeBuffers()
+  }
+
+  private sizeBuffers(): void {
     const w = innerWidth
     const h = innerHeight
-    const ratio = Math.min(devicePixelRatio || 1, this.quality.ratio)
-    this.renderer.setPixelRatio(ratio)
-    this.renderer.setSize(w, h, false)
-    this.composer?.setPixelRatio(ratio)
-    this.composer?.setSize(w, h)
+    const ratio = this.scale ? cinemaRatio(w, h, devicePixelRatio || 1, this.scale.scale) : Math.min(devicePixelRatio || 1, this.quality.ratio)
+    this.renderer.setDrawingBufferSize(w, h, ratio)
+    // Keep render targets on whole pixels, including fractional browser zoom.
+    this.composer?.setSize(Math.floor(w * ratio), Math.floor(h * ratio))
     // the glow needs no fine picture: half the pixels, the same look
     this.bloom?.setSize((w * ratio) / 2, (h * ratio) / 2)
     if (this.grade) this.grade.uniforms.uAspect!.value = w / h
@@ -369,6 +385,7 @@ export class Stage {
     for (let c = 0; c < CELLS; c++) {
       if (!b[c]) continue
       const color = b[c] as Color
+      pearlSlots.value[k - 1] = color === WHITE ? 1 : 0
       const mesh = new THREE.Mesh(marbleGeometry(), marbleMaterial(color))
       mesh.castShadow = true
       mesh.receiveShadow = true
@@ -572,6 +589,7 @@ export class Stage {
    */
   private fall(m: Marble, dir: { x: number; z: number }, speed: number, done: () => void): void {
     const p = m.mesh.position
+    if (this.scale) m.mesh.geometry = closeMarble()
     const track = plunge(p.x, p.z, dir.x * speed, dir.z * speed)
     const start = m.mesh.quaternion.clone()
     const turn = new THREE.Quaternion()
@@ -875,6 +893,7 @@ export class Stage {
     if (this.frozen) return
     // never in the middle of a fall: the change would be seen
     if (!this.sweep) this.auto?.frame(ms)
+    if (!this.sweep && this.rig.mix === 0 && this.scale?.frame(ms, !this.rig.menu)) this.sizeBuffers()
     this.step(Math.min(0.05, ms / 1000))
     this.draw()
   }
@@ -942,6 +961,16 @@ export class Stage {
       u.aperture!.value = 0.00055 * k
       u.maxblur!.value = 0.0055 * k
       u.focus!.value = THREE.MathUtils.lerp(this.rig.distance - 0.5, this.camera.position.distanceTo(this.rig.shot.look), this.rig.menu ? 0 : k)
+    }
+    if (this.lens && this.composer) {
+      const u = this.lens.uniforms
+      const k = this.rig.menu ? 1 : THREE.MathUtils.smoothstep(this.rig.mix, 0.3, 1)
+      this.camera.updateMatrixWorld()
+      u.uInverse!.value.multiplyMatrices(this.camera.matrixWorld, this.camera.projectionMatrixInverse)
+      u.tDepth!.value = this.composer.readBuffer.depthTexture
+      u.uAmount!.value = this.reduced ? 0 : k
+      u.uTime!.value = shared.uTime.value
+      u.uFocus!.value = this.rig.menu ? this.rig.distance - 0.5 : this.camera.position.distanceTo(this.rig.shot.look)
     }
     if (this.composer) this.composer.render()
     else this.renderer.render(this.scene, this.camera)

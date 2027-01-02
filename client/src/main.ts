@@ -69,7 +69,7 @@ const sheet = (...kids: Parameters<typeof h>[2][]) => panel.replaceChildren(h('d
 const btn = (k: Key, fn: () => void, hot = false) => h('button', { class: hot ? 'btn hot' : 'btn', type: 'button', onclick: () => (sound.unlock(), sound.tap(), fn()) }, t(k))
 const link = (k: Key, fn: () => void) => h('button', { class: 'link', type: 'button', onclick: () => (sound.unlock(), sound.tap(), fn()) }, t(k))
 function seg<T extends string>(label: Key, items: readonly (readonly [T, string])[], value: T, pick: (v: T) => void) {
-  const box = h('div', { class: 'seg' }, ...items.map(([v, text]) => h('button', { type: 'button', 'aria-pressed': String(v === value), onclick: (e: Event) => {
+  const box = h('div', { class: label === 'quality' ? 'seg graphics' : 'seg' }, ...items.map(([v, text]) => h('button', { type: 'button', 'aria-pressed': String(v === value), onclick: (e: Event) => {
     for (const b of box.children) b.setAttribute('aria-pressed', String(b === e.currentTarget))
     sound.tap()
     pick(v)
@@ -211,7 +211,7 @@ function settings(): void {
   sheet(
     h('h1', {}, t('settings')),
     h('p', {}),
-    seg('quality', (['auto', 'low', 'medium', 'high', 'ultra'] as const).map((q) => [q, t(q)] as const), S.quality, (q: QualitySetting) => {
+    seg('quality', (['auto', 'low', 'medium', 'high', 'ultra', 'cinematic'] as const).map((q) => [q, t(q)] as const), S.quality, (q: QualitySetting) => {
       set('quality', q)
       stage.setQuality(q)
     }),

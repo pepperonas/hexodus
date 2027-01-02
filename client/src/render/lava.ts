@@ -214,9 +214,13 @@ export class LavaSim {
 
 /** The surface as it is seen: relief from the simulation, photographed rock carried by the current, glow from the heat. */
 export function lavaSurface(sim: LavaSim, shore: THREE.Texture, uCrust: { value: THREE.Texture | null }): THREE.Mesh {
-  // rings, dense where marbles fall
-  const RINGS = 110
-  const SEG = 220
+  return makeLake(lavaGeometry(), sim, shore, uCrust)
+}
+
+// Rings concentrate vertices at the point of entry.
+export function lavaGeometry(fine = false): THREE.BufferGeometry {
+  const RINGS = fine ? 192 : 110
+  const SEG = fine ? 352 : 220
   const pos: number[] = []
   const idx: number[] = []
   for (let i = 0; i <= RINGS; i++) {
@@ -232,6 +236,10 @@ export function lavaSurface(sim: LavaSim, shore: THREE.Texture, uCrust: { value:
   const g = new THREE.BufferGeometry()
   g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3))
   g.setIndex(idx)
+  return g
+}
+
+function makeLake(g: THREE.BufferGeometry, sim: LavaSim, shore: THREE.Texture, uCrust: { value: THREE.Texture | null }): THREE.Mesh {
   const mesh = new THREE.Mesh(g, new THREE.ShaderMaterial({
     uniforms: { ...shared, uSim: sim.map, uShore: { value: shore }, uCrust },
     vertexShader: /* glsl */ `uniform sampler2D uSim; uniform vec3 uFloat; uniform vec4 uShock; varying vec3 vP; varying float vD;
@@ -255,7 +263,7 @@ export function lavaSurface(sim: LavaSim, shore: THREE.Texture, uCrust: { value:
         vP = w.xyz;
         vec4 mv = viewMatrix * w; vD = -mv.z; gl_Position = projectionMatrix * mv;
       }`,
-    fragmentShader: /* glsl */ `uniform float uTime, uFire; uniform vec4 uShock; uniform sampler2D uNoise, uSim, uShore, uCrust; varying vec3 vP; varying float vD;
+    fragmentShader: /* glsl */ `uniform float uTime, uFire, uCinema; uniform vec4 uShock; uniform sampler2D uNoise, uSim, uShore, uCrust; varying vec3 vP; varying float vD;
       ${HEAT}
       ${COLD}
       ${FLOW}
@@ -273,7 +281,7 @@ export function lavaSurface(sim: LavaSim, shore: THREE.Texture, uCrust: { value:
         vec2 p = vP.xz + (texture2D(uNoise, vec2(vP.x * 0.16, vP.z * 0.16 + uTime * 0.21)).rg - 0.5) * 0.34 * smoothstep(0.08, 0.6, near);
         vec2 uv = lakeUv(p);
         vec4 s = texture2D(uSim, uv);
-        const float E = 0.16;
+        float E = mix(0.16, 0.076, uCinema);
         vec4 sx = texture2D(uSim, lakeUv(p + vec2(E, 0.0))), sz = texture2D(uSim, lakeUv(p + vec2(0.0, E)));
         vec3 dx = (sx - s).rga / E, dz = (sz - s).rga / E;
         float T = s.r;
@@ -294,6 +302,12 @@ export function lavaSurface(sim: LavaSim, shore: THREE.Texture, uCrust: { value:
         float phase = s.a * 44.0 + hi.r * 24.0 + fract(hi.a * 3.0) * 1.5 + st.a * 3.4;
         float rope = young * smoothstep(0.5, 0.72, hi.b + (st.b - 0.5) * 0.3);
         vec2 slope = st.rg * mix(1.0, 0.45, young) + vec2(dx.b, dz.b) * cos(phase) * 1.0 * rope - vec2(dx.g, dz.g) * vec2(1.0, 1.0) * 1.5;
+        if (uCinema > 0.5) {
+          vec4 grit = texture2D(uCrust, p * 0.83 + hi.rg * 0.06 - v * 0.04);
+          float detail = (1.0 - smoothstep(4.0, 16.0, vD)) * (1.0 - smoothstep(0.42, 0.8, T));
+          slope += (grit.rg - 0.5) * 0.55 * detail;
+          rock += (grit.b - 0.5) * 0.34 * detail;
+        }
         vec3 n = normalize(vec3(slope.x, 0.66, -slope.y));
         vec3 view = normalize(cameraPosition - vP);
 

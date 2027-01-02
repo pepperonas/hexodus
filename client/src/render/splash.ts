@@ -35,6 +35,21 @@ export class SplashSheet {
     for (let i = 0; i < uv.count; i++) uv.setY(i, profile[Math.floor(i / (sectors + 1))]!.h)
   }
 
+  /** Smooth the rolled rim, joining the two copies of the texture seam. */
+  smoothNormals(): void {
+    this.geometry.computeVertexNormals()
+    const n = this.geometry.getAttribute('normal')
+    for (let i = 0; i < n.count; i += sectors + 1) {
+      const j = i + sectors
+      const x = n.getX(i) + n.getX(j)
+      const y = n.getY(i) + n.getY(j)
+      const z = n.getZ(i) + n.getZ(j)
+      const length = Math.hypot(x, y, z) || 1
+      n.setXYZ(i, x / length, y / length, z / length)
+      n.setXYZ(j, x / length, y / length, z / length)
+    }
+  }
+
   start(x: number, z: number, vx: number, vz: number): void {
     this.origin.set(x, LAVA_Y, z)
     this.drift.set(vx, 0, vz).multiplyScalar(0.52)

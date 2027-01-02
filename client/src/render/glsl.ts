@@ -50,6 +50,7 @@ vec3 heat(float t) {
 `
 /** Shared by everything that burns, so that the whole scene breathes together. */
 export const shared = {
+  uCinema: { value: 0 },
   uTime: { value: 0 },
   /** 1 = normal; higher after a capture, near 0 when the fire goes out (defeat). */
   uFire: { value: 1 },

@@ -24,7 +24,7 @@ export class Crown {
       const m = new THREE.Mesh(jet ? new THREE.PlaneGeometry(1, 1, 44, 44) : this.sheet.geometry, new THREE.ShaderMaterial({
         side: THREE.DoubleSide,
         uniforms: { ...shared, ...this.u },
-        vertexShader: /* glsl */ `uniform float uAge, uSeed; uniform vec3 uAt; uniform vec2 uLean; uniform sampler2D uNoise; varying vec3 vP; varying float vH, vN; varying vec2 vQ;
+        vertexShader: /* glsl */ `uniform float uAge, uSeed; uniform vec3 uAt; uniform vec2 uLean; uniform sampler2D uNoise; varying vec3 vP; varying vec3 vSurfaceNormal; varying float vH, vN; varying vec2 vQ;
           void main() {
             float a = uv.x * 6.2831853, h = uv.y;
             vec2 e = vec2(cos(a), sin(a));
@@ -46,11 +46,12 @@ export class Crown {
             p = vec3(e.x * r, h * (top + 0.45) - 0.45 - 0.5 * (1.0 - stands), e.y * r);
             p.xz += uLean * h * h * top * 0.16;`
               : `p = position; t = uAge;`}
+            vSurfaceNormal = normal;
             vH = h; vN = n.a; vQ = ${jet ? 'vec2(uv.x * 0.7, h * top * 0.55 - t * 0.2)' : 'vec2(uv.x * 3.0, h * 0.51 + p.y * 0.31 - t * 0.21) + e * (length(p.xz) * 0.18 + 0.075 * n.a)'};
             vP = uAt + p;
             gl_Position = uAge < 0.0 ? vec4(2.0, 2.0, 2.0, 1.0) : projectionMatrix * viewMatrix * vec4(vP, 1.0);
           }`,
-        fragmentShader: /* glsl */ `uniform float uAge, uSeed; uniform sampler2D uNoise; varying vec3 vP; varying float vH, vN; varying vec2 vQ;
+        fragmentShader: /* glsl */ `uniform float uAge, uSeed, uCinema; uniform sampler2D uNoise; varying vec3 vP; varying vec3 vSurfaceNormal; varying float vH, vN; varying vec2 vQ;
           ${HEAT}
           ${COLD}
           void main() {
@@ -59,6 +60,7 @@ export class Crown {
             vec4 a = texture2D(uNoise, q * (2.0 / 3.0) + uSeed), b = texture2D(uNoise, q * 2.0 - uSeed + vec2(0.0, age * 0.12));
             float n = a.r * 0.6 + b.g * 0.4;
             vec3 N = normalize(cross(dFdx(vP), dFdy(vP)));
+            ${jet ? '' : 'if (uCinema > 0.5 && dot(vSurfaceNormal,vSurfaceNormal) > 0.01) N = normalize(vSurfaceNormal) * (gl_FrontFacing ? 1.0 : -1.0);'}
             float f = abs(dot(N, normalize(cameraPosition - vP)));
             // thin parts glow through, the skin darkens in the air
             float T = ${jet ? '0.9 - 0.3 * age + 0.08 * vH' : '0.78 - 0.26 * age - 0.09 * vH + 0.085 * smoothstep(0.86, 1.0, vH)'};
@@ -102,7 +104,10 @@ export class Crown {
     u.value += dt
     const [crown, jet] = this.group.children as [THREE.Object3D, THREE.Object3D]
     crown.visible = u.value < 1.15
-    if (crown.visible) this.sheet.update(u.value, dt, this.drops)
+    if (crown.visible) {
+      this.sheet.update(u.value, dt, this.drops)
+      if (shared.uCinema.value) this.sheet.smoothNormals()
+    }
     jet.visible = u.value > JET && u.value < JET + 1.12
     if (u.value > JET + 1.55) u.value = -1
   }

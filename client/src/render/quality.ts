@@ -1,4 +1,4 @@
-export type QualityName = 'low' | 'medium' | 'high' | 'ultra'
+export type QualityName = 'low' | 'medium' | 'high' | 'ultra' | 'cinematic'
 export type QualitySetting = QualityName | 'auto'
 export interface Quality {
   name: QualityName
@@ -14,6 +14,7 @@ export const QUALITY: Record<QualityName, Quality> = {
   low: { name: 'low', ratio: 1, shadow: 1024, bloom: false, msaa: 0, dof: false, embers: 0.35 },
   medium: { name: 'medium', ratio: 1.4, shadow: 1024, bloom: true, msaa: 2, dof: false, embers: 0.6 },
   high: { name: 'high', ratio: 1.75, shadow: 2048, bloom: true, msaa: 2, dof: false, embers: 1 },
+  cinematic: { name: 'cinematic', ratio: 3, shadow: 4096, bloom: true, msaa: 0, dof: true, embers: 1 },
   ultra: { name: 'ultra', ratio: 3, shadow: 4096, bloom: true, msaa: 4, dof: true, embers: 1 },
 }
 const ORDER: QualityName[] = ['low', 'medium', 'high', 'ultra']
@@ -55,3 +56,41 @@ export class AutoQuality {
   }
 }
 export const firstGuess = (): QualityName => (matchMedia('(pointer: coarse)').matches ? 'medium' : 'high')
+
+/** CSS pixels to render pixels. Aim above native on 1x screens, with a UHD pixel budget. */
+export function cinemaRatio(w: number, h: number, dpr: number, scale: number): number {
+  const max = Math.min(QUALITY.cinematic.ratio, 3840 / Math.max(w, h), Math.sqrt(3840 * 2160 / (w * h)))
+  const base = Math.min(Math.max(dpr, 4 / 3), Math.sqrt(2560 * 1440 / (w * h)))
+  return Math.min(max, Math.max(Math.min(dpr, 0.75), base * scale))
+}
+
+/** Change only resolution. Avoid oscillation on vsynced screens by remembering the last slow scale. */
+export class CinemaScale {
+  scale = 1
+  private ceiling = 1.5
+  private skip = 45
+  private count = 0
+  private total = 0
+
+  frame(ms: number, canGrow: boolean): boolean {
+    if (ms <= 0 || ms > 100) return false
+    if (this.skip > 0) {
+      this.skip--
+      return false
+    }
+    this.total += ms
+    if (++this.count < 90) return false
+    const avg = this.total / this.count
+    this.count = this.total = 0
+    const old = this.scale
+    if (avg > 18.5) {
+      this.ceiling = Math.min(this.ceiling, old * 0.96)
+      this.scale = Math.max(0.55, old * Math.max(0.8, Math.sqrt(16.6 / avg)))
+    } else if (avg < 17.1 && canGrow && old < this.ceiling) {
+      this.scale = Math.min(this.ceiling, old * 1.08)
+    }
+    if (old === this.scale) return false
+    this.skip = 45
+    return true
+  }
+}

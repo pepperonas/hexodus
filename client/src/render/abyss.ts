@@ -5,7 +5,7 @@ import { Drops, Mist, Rush, Smoke, Volumetrics } from './fx.ts'
 import { COLD, photoTexture, shared } from './glsl.ts'
 import { Crown, JET, Slabs } from './impact.ts'
 import type { GroundData } from './ground.ts'
-import { LavaSim, lavaSurface } from './lava.ts'
+import { LavaSim, lavaGeometry, lavaSurface } from './lava.ts'
 import { basalt, Shore } from './rocks.ts'
 
 export interface Abyss {
@@ -32,7 +32,7 @@ export interface Abyss {
   /** A tiny wisp of basalt dust & heat puff on a heavy Sumito push on the plate. */
   dust(x: number, y: number, z: number, strength?: number): void
   update(dt: number, renderer: THREE.WebGLRenderer): void
-  setDensity(k: number): void
+  setDensity(k: number, cinematic: boolean): void
   /** The photographs of the rock are there. */
   ready: Promise<unknown>
   photos: { value: THREE.Texture | null }[]
@@ -51,6 +51,8 @@ export async function makeAbyss(photos: { crust: Promise<Blob>; basalt: Promise<
   const { r, shoreMap } = shore
   const sim = new LavaSim(shoreMap)
   const lava = lavaSurface(sim, shoreMap, uCrust)
+  const standardLake = lava.geometry
+  let fineLake: THREE.BufferGeometry | undefined
   lava.renderOrder = 2
   group.add(lava)
 
@@ -357,12 +359,13 @@ export async function makeAbyss(photos: { crust: Promise<Blob>; basalt: Promise<
       noise.needsUpdate = true
       shore.fill(d)
     },
-    setDensity(k) {
+    setDensity(k, cinematic) {
+      lava.geometry = cinematic ? (fineLake ??= lavaGeometry(true)) : standardLake
       eg.setDrawRange(0, Math.round(N * k))
       smoke.amount = k
       mist.setStrength(k < 0.45 ? 0.35 : k < 0.8 ? 0.72 : 1)
       volumetrics.setStrength(k < 0.45 ? 0 : k < 0.8 ? 0.65 : 1)
-      sim.resize(k >= 1 ? 512 : k > 0.5 ? 384 : 256)
+      sim.resize(cinematic ? 1024 : k >= 1 ? 512 : k > 0.5 ? 384 : 256)
     },
   }
   return out

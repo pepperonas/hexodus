@@ -5,6 +5,7 @@ import { COLD, HEAT, shared } from './glsl.ts'
 import { LAKE_UV } from './lava.ts'
 
 export const MAX_MARBLE_AO = 28
+export const pearlSlots = { value: new Float32Array(MAX_MARBLE_AO) }
 export const lakeReflection = { value: null as THREE.Texture | null }
 /** Shared live marble positions `(x, y, z, visible)` for analytic marble-to-marble contact AO. */
 export const marblePositions = {
@@ -29,15 +30,16 @@ export function marbleMaterial(color: Color): MarbleMat {
   m.coat = { value: 0 }
   m.customProgramCacheKey = () => (black ? 'onyx-v2' : 'pearl-v2')
   m.onBeforeCompile = (s) => {
-    Object.assign(s.uniforms, shared, { uLake: lakeReflection, uMarble: marblePositions, uGlow: m.glow, uCoat: m.coat })
+    Object.assign(s.uniforms, shared, { uLake: lakeReflection, uMarble: marblePositions, uPearl: pearlSlots, uGlow: m.glow, uCoat: m.coat })
     s.vertexShader = s.vertexShader
       .replace('#include <common>', '#include <common>\nvarying vec3 vP; varying vec3 vW;')
       .replace('#include <begin_vertex>', `#include <begin_vertex>\nvP = position / ${MARBLE_R.toFixed(3)};`)
       .replace('#include <project_vertex>', '#include <project_vertex>\nvW = (modelMatrix * vec4(transformed, 1.0)).xyz;')
     s.fragmentShader = s.fragmentShader
       .replace('#include <common>', /* glsl */ `#include <common>
-        uniform float uTime, uFire, uGlow, uCoat; uniform sampler2D uNoise, uLake;
+        uniform float uTime, uFire, uGlow, uCoat, uCinema; uniform sampler2D uNoise, uLake;
         uniform vec4 uMarble[${MAX_MARBLE_AO}];
+        uniform float uPearl[${MAX_MARBLE_AO}];
         ${LAKE_UV} varying vec3 vP; varying vec3 vW;
         float gVeinRough; float gThickness;
         ${HEAT}
@@ -107,6 +109,9 @@ export function marbleMaterial(color: Color): MarbleMat {
         // Analytic marble-to-marble & bowl contact ambient occlusion (skips self via dot(wN, to) > 0)
         {
           vec3 wN = normalize(transpose(mat3(viewMatrix)) * normal);
+          vec3 rayDir = reflect(normalize(vW - cameraPosition), wN);
+          float closest = 10.0;
+          vec3 bounce = vec3(0.0);
           float mAo = 1.0;
           for (int i = 0; i < ${MAX_MARBLE_AO}; i++) {
             if (uMarble[i].w < 0.5) continue;
@@ -115,9 +120,27 @@ export function marbleMaterial(color: Color): MarbleMat {
             if (d2 > 2.25) continue;
             float nd = dot(wN, to);
             if (nd <= 0.0) continue;
+            // Intersect the reflected ray with moving neighbours. Soften the silhouette on rough veins.
+            if (uCinema > 0.5) {
+              float along = dot(to, rayDir);
+              float miss = sqrt(max(0.0, d2 - along * along));
+              float r = ${MARBLE_R.toFixed(3)};
+              float blur = 0.025 + roughnessFactor * 0.32;
+              if (along > 0.0 && along < closest && miss < r + blur) {
+                closest = along;
+                vec3 hitN = normalize(rayDir * (along - sqrt(max(0.0, r*r - miss*miss))) - to);
+                float light = max(0.0, dot(hitN, normalize(vec3(-14.0,13.0,-8.0))));
+                vec3 stone = mix(vec3(0.016,0.012,0.011), vec3(0.32,0.25,0.19), uPearl[i]);
+                bounce = (stone * (0.25 + light) + vec3(0.42,0.3,0.22) * pow(light, 28.0)) * (1.0 - smoothstep(r-blur,r+blur,miss));
+              }
+            }
             float cosA = nd / sqrt(max(d2, 1e-4));
             float occ = clamp(cosA * ${(MARBLE_R * MARBLE_R).toFixed(4)} / max(d2, 0.15), 0.0, 1.0);
             mAo *= 1.0 - occ * 0.85;
+          }
+          if (uCinema > 0.5) {
+            reflectedLight.indirectSpecular += bounce * (0.35 + pow(1.0 - clamp(dot(wN, normalize(cameraPosition-vW)), 0.0, 1.0), 3.0));
+            reflectedLight.directDiffuse *= 1.0 + (tri(vP, 1.2).g - 0.5) * 0.035;
           }
           // Soft bowl contact darkening underneath seated marbles
           float bowlOcc = smoothstep(0.36, -0.04, vW.y) * smoothstep(0.15, -0.78, wN.y);
@@ -155,6 +178,9 @@ export function marbleMaterial(color: Color): MarbleMat {
   }
   return m
 }
+
+let closeGeo: THREE.SphereGeometry | null = null
+export const closeMarble = () => (closeGeo ??= new THREE.SphereGeometry(MARBLE_R, 128, 96))
 
 let geo: THREE.SphereGeometry | null = null
 export const marbleGeometry = (): THREE.SphereGeometry => (geo ??= new THREE.SphereGeometry(MARBLE_R, 48, 32))

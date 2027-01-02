@@ -17,7 +17,7 @@ uniform vec4 uMarble[${MAX_MARBLES}];
 uniform vec4 uWave[4];
 uniform vec4 uTrack[${MAX_TRACKS}];
 uniform vec2 uTrackMeta[${MAX_TRACKS}];
-uniform float uBoardAo;
+uniform float uBoardAo, uCinema;
 varying vec3 vP;
 varying float vFlat;
 vec2 hexAxial(vec2 p) {
@@ -165,6 +165,10 @@ export function makeBoard(): Board {
           vec3 to = uMarble[i].xyz - vP;
           float d2 = dot(to, to);
           if (d2 > 3.2) continue;
+          if (uCinema > 0.5) {
+            float gap = max(0.0, sqrt(d2) - ${MARBLE_R.toFixed(3)});
+            gAo *= 1.0 - 0.34 * exp(-gap * 16.0) * uMarble[i].w * step(0.0, to.y);
+          }
           float up = clamp(to.y / sqrt(d2) * 0.75 + 0.25, 0.0, 1.0);
           gAo *= 1.0 - clamp(up * ${(MARBLE_R * MARBLE_R).toFixed(4)} / d2, 0.0, 1.0) * 0.94 * uMarble[i].w;
         }
@@ -197,6 +201,7 @@ export function makeBoard(): Board {
         float bowlFine = 0.58 + 0.12 * nzHi.b;
         roughnessFactor = mix(roughnessFactor * mix(0.72, 1.48, nz.a * 0.65 + nzHi.r * 0.35), bowlFine, gBowl);
         roughnessFactor = mix(roughnessFactor, 0.17, rimPol * 0.55);
+        if (uCinema > 0.5) roughnessFactor += (texture2D(uNoise, vP.xz * 1.42).b - 0.5) * 0.065;
         roughnessFactor *= 1.0 - gTrack * 0.38;`)
       .replace('#include <normal_fragment_begin>', /* glsl */ `#include <normal_fragment_begin>
         {
