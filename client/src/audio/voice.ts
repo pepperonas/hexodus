@@ -1,4 +1,5 @@
 import { BLACK, type Color } from '../../../shared/game/index.ts'
+import type { Lang } from '../i18n.ts'
 
 export const VOICE_COUNT = 100
 /** Drop quotes 1..72 are short & punchy; 73..100 are slightly longer. */
@@ -24,10 +25,11 @@ export const voiceForFallen = (fallen: Color): VoiceGender => (fallen === BLACK 
 export const voiceForWinner = (winner: Color): VoiceGender => (winner === BLACK ? 'm' : 'f')
 
 const pad3 = (id: number): string => String(id).padStart(3, '0')
-const VOICE_VER = '?v=3'
-export const voiceUrl = (gender: VoiceGender, id: number): string => `./voices/${gender}/${pad3(id)}.mp3${VOICE_VER}`
-export const greetUrl = (gender: VoiceGender, id: number): string => `./voices/greet/${gender}/${pad3(id)}.mp3${VOICE_VER}`
-export const endUrl = (gender: VoiceGender, id: number): string => `./voices/end/${gender}/${pad3(id)}.mp3${VOICE_VER}`
+const base = (lang: Lang): string => (lang === 'en' ? './voices/en' : './voices')
+const ver = (lang: Lang): string => (lang === 'en' ? '?v=1' : '?v=3')
+export const voiceUrl = (gender: VoiceGender, id: number, lang: Lang = 'de'): string => `${base(lang)}/${gender}/${pad3(id)}.mp3${ver(lang)}`
+export const greetUrl = (gender: VoiceGender, id: number, lang: Lang = 'de'): string => `${base(lang)}/greet/${gender}/${pad3(id)}.mp3${ver(lang)}`
+export const endUrl = (gender: VoiceGender, id: number, lang: Lang = 'de'): string => `${base(lang)}/end/${gender}/${pad3(id)}.mp3${ver(lang)}`
 
 interface Store {
   getItem(k: string): string | null

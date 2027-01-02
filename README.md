@@ -1,8 +1,8 @@
 # Hexodus
 
-[![Version](https://img.shields.io/badge/version-v0.6.4-ff7a2f?style=flat-square&labelColor=140e0d)](https://github.com/pepperonas/hexodus/releases)
+[![Version](https://img.shields.io/badge/version-v0.7.0-ff7a2f?style=flat-square&labelColor=140e0d)](https://github.com/pepperonas/hexodus/releases)
 [![Live](https://img.shields.io/badge/live-hexodus.celox.io-ffb871?style=flat-square&labelColor=140e0d)](https://hexodus.celox.io)
-[![Lines of Code](https://img.shields.io/badge/LoC-11.5k%20prod%20%C2%B7%2014.3k%20total-d96524?style=flat-square&labelColor=140e0d)](#entwickeln)
+[![Lines of Code](https://img.shields.io/badge/LoC-11.8k%20prod%20%C2%B7%2014.8k%20total-d96524?style=flat-square&labelColor=140e0d)](#entwickeln)
 [![Unit Tests](https://img.shields.io/badge/unit%20tests-67%20passing%20(11%20suites)-2f6b45?style=flat-square&labelColor=140e0d)](#entwickeln)
 [![E2E Tests](https://img.shields.io/badge/e2e-19%20browser%20flows-2f6b45?style=flat-square&labelColor=140e0d)](#entwickeln)
 [![AI Engine](https://img.shields.io/badge/KI-Negamax%20%C2%B7%20%CE%B1--%CE%B2%20%C2%B7%201M%20TT-8a3a18?style=flat-square&labelColor=140e0d)](#wie-die-ki-den-besten-zug-findet)
@@ -10,7 +10,7 @@
 [![PWA](https://img.shields.io/badge/PWA-offline%20ready-6a4b3e?style=flat-square&labelColor=140e0d)](https://hexodus.celox.io)
 
 Kugel-Duell auf einem sechseckigen Obsidianbrett über einem Lava-Abgrund. Wer zuerst sechs gegnerische Kugeln vom Brett schiebt, gewinnt.
-**Live: https://hexodus.celox.io** · v0.6.4 (SemVer 2.0.0) · Three.js, TypeScript, Node.
+**Live: https://hexodus.celox.io** · v0.7.0 (SemVer 2.0.0) · Three.js, TypeScript, Node.
 
 [![Hexodus – Jetzt live spielen](docs/hexodus.jpg)](https://hexodus.celox.io)
 
@@ -31,7 +31,7 @@ Kugel-Duell auf einem sechseckigen Obsidianbrett über einem Lava-Abgrund. Wer z
 - **Zwei Aufstellungen:** Blüten (Turnierstandard) und klassisch.
 - **Anleitung** in acht kurzen Filmen auf dem echten Brett (Ziel, Aufstellung, Ziehen, Seitwärts, Schieben, was nicht geht, Steuerung, Tipps), danach vier Aufgaben zum Selbermachen. Hält man „Anleitung“ im Hauptmenü drei Sekunden gedrückt, öffnet sich der geheime **Meister-Kodex** mit sieben animierten Taktik-Kapiteln auf dem 3D-Brett.
 - **Weiterspielen:** Die zuletzt angefangene Partie gegen die KI oder zu zweit an einem Gerät wartet im Menü, auch nach dem Schließen der Seite.
-- **Stimmen des Abgrunds:** 350 deutsche, dämonisch vertonte Sprüche (100 je Farbe beim Sturz einer Kugel, 50 Begrüßungen je Stimme beim Start, je 25 Siegessprüche für Onyx und Perle). Onyx spricht männlich, Perle weiblich; gemischte Decks im Browser verhindern Wiederholungen, bis alle Sprüche durch sind.
+- **Stimmen des Abgrunds (DE & EN):** 700 dämonisch vertonte Sprüche (je 350 auf Deutsch und Englisch: 100 je Farbe beim Sturz einer Kugel, 50 Begrüßungen je Stimme beim Start, je 25 Siegessprüche für Onyx und Perle). Onyx spricht männlich, Perle weiblich; gemischte Decks im Browser verhindern Wiederholungen, bis alle Sprüche durch sind.
 - **Grafik bis „Cinematic“:** Sechs Stufen (`Auto`, `Niedrig`, `Mittel`, `Hoch`, `Ultra`, `Cinematic`) – im Cinematic-Modus mit adaptivem Supersampling bis UHD-Budget (`CinemaScale`), 1024er-Lavasimulation mit Dual-Phase-Krustenhaut, tiefenbasierter Schärfentiefe (`cinemaLens`), FXAA, Kontakt-AO, Perlen-Reflexionen und hochauflösenden Nahaufnahme-Kugeln beim Sturz.
 - Deutsch und Englisch, installierbar (PWA), Maus, Finger und Tastatur.
 
@@ -152,7 +152,7 @@ Eine hinausgeschobene Kugel fällt nach echter Starrkörper-Physik (`client/src/
 
 ### Stimmen
 
-Alle 350 MP3-Dateien (`128k` Stereo, weiche 2-Pol-Hall-IRs, De-Esser, sauberer Fade-in/out) unter `client/public/voices/` werden von `tools/generate-voices.py` erzeugt (`uvx --from edge-tts python3 tools/generate-voices.py`): 100 Sturz-Sprüche in beiden Stimmen (`m/` für Onyx, `f/` für Perle), 50 Begrüßungen beim Start (`greet/m/`, `greet/f/`) und je 25 Spielende-Sprüche (`end/m/` für Onyx-Sieg, `end/f/` für Perle-Sieg). Während gesprochen wird, schlagen die Worte in der lokal gebündelten Dark-Gothic-Fraktur „Pirata One“ Buchstabe für Buchstabe im Takt der echten Sprach-Hüllkurve (inkl. Pausenerkennung, Live-Stimmglühen, Schmiede-Funkenstreifen, Basalt-Splittern und aufsteigender Glut-Asche) ein (`client/src/ui/caption.ts`) – für Onyx in Glut-Gold und für Perle in hellem Elfenbein-Bernstein. Die Audiodateien werden erst im Spiel nach Bedarf geladen; der jeweils nächste Spruch liegt bereits im Hintergrund bereit.
+Alle 700 MP3-Dateien (`128k` Stereo, weiche 2-Pol-Hall-IRs, De-Esser, sauberer Fade-in/out) unter `client/public/voices/` (Deutsch) und `client/public/voices/en/` (Englisch) werden von `tools/generate-voices.py` erzeugt (`uvx --from edge-tts python3 tools/generate-voices.py --lang all`): je Sprache 100 Sturz-Sprüche in beiden Stimmen (`m/` für Onyx, `f/` für Perle), 50 Begrüßungen beim Start (`greet/m/`, `greet/f/`) und je 25 Spielende-Sprüche (`end/m/` für Onyx-Sieg, `end/f/` für Perle-Sieg). Während gesprochen wird, schlagen die Worte in der lokal gebündelten Dark-Gothic-Fraktur „Pirata One“ (Deutsch und Englisch) Buchstabe für Buchstabe im Takt der echten Sprach-Hüllkurve (inkl. Pausenerkennung, weich auslaufendem Kontrastnebel, Live-Stimmglühen, Schmiede-Funkenstreifen, Basalt-Splittern und aufsteigender Glut-Asche) ein (`client/src/ui/caption.ts`) – für Onyx in Glut-Gold und für Perle in hellem Elfenbein-Bernstein. Die Audiodateien werden erst im Spiel nach Bedarf geladen; der jeweils nächste Spruch liegt bereits im Hintergrund bereit.
 
 ## Entwickeln
 
@@ -160,14 +160,14 @@ Alle 350 MP3-Dateien (`128k` Stereo, weiche 2-Pol-Hall-IRs, De-Esser, sauberer F
 
 | Bereich | Dateien | Zeilen (LoC) | Inhalt |
 |---|---:|---:|---|
-| `client/src/` | 41 | 9.898 | 3D-Szene, Cinematic-Pipeline, Shader, Vulkan-Nebel, Physik, Audio, UI, Uhren, Boot, Web Worker |
+| `client/src/` | 41 | 10.143 | 3D-Szene, Cinematic-Pipeline, Shader, Vulkan-Nebel, Physik, Audio, UI, Uhren, Boot, Web Worker |
 | `shared/` | 10 | 1.002 | Spielregeln, Zuggenerator, Schachuhr, KI-Engine, Protokoll |
 | `server/` | 6 | 646 | WebSocket-Räume, Zugprüfung, Server-Uhren, CSP, Live-Server |
-| **Produktivcode gesamt** | **57** | **11.546** | |
-| `tests/` | 11 | 1.140 | **67 Unit-Tests** (Regeln, KI, Physik, Auswahl, Schachuhr, Server, Protokoll, Boot/SemVer, Stimmen, Lava-Splash, Cinematic-Skalierung) |
+| **Produktivcode gesamt** | **57** | **11.791** | |
+| `tests/` | 11 | 1.160 | **67 Unit-Tests** (Regeln, KI, Physik, Auswahl, Schachuhr, Server, Protokoll, Boot/SemVer, Stimmen, Lava-Splash, Cinematic-Skalierung) |
 | `e2e/` | 3 | 715 | **19 E2E-Browser-Abläufe** (Playwright) |
-| `tools/` | 8 | 861 | Build-Plugins, Boot-HTML, Icons, OG-Renderer, Voice-DSP, KI-Arena |
-| **Repository gesamt** | **79** | **14.262** | |
+| `tools/` | 8 | 1.106 | Build-Plugins, Boot-HTML, Icons, OG-Renderer, Voice-DSP, KI-Arena |
+| **Repository gesamt** | **79** | **14.772** | |
 
 ```bash
 npm install

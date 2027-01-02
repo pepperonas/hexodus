@@ -4,7 +4,16 @@ import { describe, expect, it } from 'vitest'
 import { BLACK, WHITE } from '../shared/game/index.ts'
 import { analyzeSpeech } from '../client/src/audio.ts'
 import { alignBeats } from '../client/src/ui/caption.ts'
-import { DROP_TEXTS, END_ONYX_TEXTS, END_PEARL_TEXTS, GREET_TEXTS } from '../client/src/audio/texts.ts'
+import {
+  DROP_TEXTS,
+  DROP_TEXTS_EN,
+  END_ONYX_TEXTS,
+  END_ONYX_TEXTS_EN,
+  END_PEARL_TEXTS,
+  END_PEARL_TEXTS_EN,
+  GREET_TEXTS,
+  GREET_TEXTS_EN,
+} from '../client/src/audio/texts.ts'
 import {
   END_COUNT,
   END_LONG_FROM,
@@ -49,6 +58,9 @@ describe('voice deck', () => {
     expect(greetUrl('f', 50)).toBe('./voices/greet/f/050.mp3?v=3')
     expect(endUrl('m', 25)).toBe('./voices/end/m/025.mp3?v=3')
     expect(endUrl('f', 1)).toBe('./voices/end/f/001.mp3?v=3')
+    expect(voiceUrl('m', 1, 'en')).toBe('./voices/en/m/001.mp3?v=1')
+    expect(greetUrl('f', 50, 'en')).toBe('./voices/en/greet/f/050.mp3?v=1')
+    expect(endUrl('m', 25, 'en')).toBe('./voices/en/end/m/025.mp3?v=1')
   })
 
   it('plays all 100 drop sayings without any repeat before starting a new cycle', () => {
@@ -107,35 +119,43 @@ describe('voice deck', () => {
     expect(c.draw()).toBeGreaterThanOrEqual(1)
   })
 
-  it('keeps all 200 German voice texts unique and clean', () => {
-    expect(DROP_TEXTS).toHaveLength(VOICE_COUNT)
-    expect(GREET_TEXTS).toHaveLength(GREET_COUNT)
-    expect(END_ONYX_TEXTS).toHaveLength(END_COUNT)
-    expect(END_PEARL_TEXTS).toHaveLength(END_COUNT)
-    const all = [...DROP_TEXTS, ...GREET_TEXTS, ...END_ONYX_TEXTS, ...END_PEARL_TEXTS]
-    expect(new Set(all).size).toBe(all.length)
-    for (const line of all) {
-      expect(line.trim().length).toBeGreaterThan(4)
-      expect(line).not.toMatch(/abalone|autopilot|cheat/i)
+  it('keeps all 200 German and 200 English voice texts unique and clean', () => {
+    for (const set of [
+      [DROP_TEXTS, GREET_TEXTS, END_ONYX_TEXTS, END_PEARL_TEXTS],
+      [DROP_TEXTS_EN, GREET_TEXTS_EN, END_ONYX_TEXTS_EN, END_PEARL_TEXTS_EN],
+    ] as const) {
+      const [drops, greets, endM, endF] = set
+      expect(drops).toHaveLength(VOICE_COUNT)
+      expect(greets).toHaveLength(GREET_COUNT)
+      expect(endM).toHaveLength(END_COUNT)
+      expect(endF).toHaveLength(END_COUNT)
+      const all = [...drops, ...greets, ...endM, ...endF]
+      expect(new Set(all).size).toBe(all.length)
+      for (const line of all) {
+        expect(line.trim().length).toBeGreaterThan(4)
+        expect(line).not.toMatch(/abalone|autopilot|cheat/i)
+      }
     }
   })
 
-  it('ships all 350 mp3 voice files (200 drops, 100 greetings, 50 game-end verdicts)', () => {
-    for (const g of ['m', 'f'] as const) {
-      for (let i = 1; i <= VOICE_COUNT; i++) {
-        const p = join('client/public/voices', g, `${String(i).padStart(3, '0')}.mp3`)
-        expect(existsSync(p), `missing ${p}`).toBe(true)
-        expect(statSync(p).size, `too small: ${p}`).toBeGreaterThan(3000)
-      }
-      for (let i = 1; i <= GREET_COUNT; i++) {
-        const p = join('client/public/voices/greet', g, `${String(i).padStart(3, '0')}.mp3`)
-        expect(existsSync(p), `missing ${p}`).toBe(true)
-        expect(statSync(p).size, `too small: ${p}`).toBeGreaterThan(3000)
-      }
-      for (let i = 1; i <= END_COUNT; i++) {
-        const p = join('client/public/voices/end', g, `${String(i).padStart(3, '0')}.mp3`)
-        expect(existsSync(p), `missing ${p}`).toBe(true)
-        expect(statSync(p).size, `too small: ${p}`).toBeGreaterThan(3000)
+  it('ships all 700 mp3 voice files (350 DE + 350 EN)', () => {
+    for (const root of ['client/public/voices', 'client/public/voices/en'] as const) {
+      for (const g of ['m', 'f'] as const) {
+        for (let i = 1; i <= VOICE_COUNT; i++) {
+          const p = join(root, g, `${String(i).padStart(3, '0')}.mp3`)
+          expect(existsSync(p), `missing ${p}`).toBe(true)
+          expect(statSync(p).size, `too small: ${p}`).toBeGreaterThan(3000)
+        }
+        for (let i = 1; i <= GREET_COUNT; i++) {
+          const p = join(root, 'greet', g, `${String(i).padStart(3, '0')}.mp3`)
+          expect(existsSync(p), `missing ${p}`).toBe(true)
+          expect(statSync(p).size, `too small: ${p}`).toBeGreaterThan(3000)
+        }
+        for (let i = 1; i <= END_COUNT; i++) {
+          const p = join(root, 'end', g, `${String(i).padStart(3, '0')}.mp3`)
+          expect(existsSync(p), `missing ${p}`).toBe(true)
+          expect(statSync(p).size, `too small: ${p}`).toBeGreaterThan(3000)
+        }
       }
     }
   })

@@ -226,6 +226,7 @@ function settings(): void {
     seg('language', [['de', 'Deutsch'], ['en', 'English']] as const, getLang(), (l: Lang) => {
       set('lang', l)
       setLang(l)
+      sound.onLangChange()
       labels()
       settings()
     }),

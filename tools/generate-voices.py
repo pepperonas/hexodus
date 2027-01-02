@@ -259,9 +259,240 @@ assert len(GREET_QUOTES) == 50
 assert len(END_ONYX_QUOTES) == 25
 assert len(END_PEARL_QUOTES) == 25
 
+DROP_QUOTES_EN: list[str] = [
+    # --- 72 short & punchy sayings ---
+    "Down into the embers.",
+    "And another one gone.",
+    "The deep claims what is hers.",
+    "A poor place to stand by the rim.",
+    "Melted. Forgotten.",
+    "Oh, how tragic … for you.",
+    "The abyss is hungry.",
+    "No foothold left.",
+    "The fire sends its thanks.",
+    "Swallowed by the lava.",
+    "An offering to the depths.",
+    "Too close to the abyss.",
+    "Gravity knows no mercy.",
+    "And farewell.",
+    "To ash and smoke.",
+    "Another stone for the fire.",
+    "The rim forgives nothing.",
+    "Down you go.",
+    "That was inevitable.",
+    "The embers devour all.",
+    "One step too far.",
+    "Can you feel the heat?",
+    "Lost to the fire.",
+    "So ends carelessness.",
+    "No one stops that fall.",
+    "A lovely sight, isn't it?",
+    "The lava forgets no stone.",
+    "Your edge is crumbling.",
+    "Caught cold … and ended hot.",
+    "Gone with it.",
+    "The abyss already calls for the next.",
+    "A brief pleasure.",
+    "The board grows emptier.",
+    "A clean plunge.",
+    "Straight into ruin.",
+    "Looks like you ran out of room.",
+    "Another tribute to the deep.",
+    "That hiss sounds glorious.",
+    "No rescue left.",
+    "How unfortunate. Truly.",
+    "The basalt lets you go.",
+    "One stone less between us.",
+    "In the embers, all are equal.",
+    "Held too weakly.",
+    "The board tolerates no weakness.",
+    "A shower of sparks to say goodbye.",
+    "Away into the flames.",
+    "Once more, the deep prevails.",
+    "Your line could not hold.",
+    "One last roll … and gone.",
+    "The heat kisses the stone.",
+    "How easily one falls here.",
+    "The abyss smiles.",
+    "A gentle nudge is all it takes.",
+    "The melt has decided.",
+    "Hesitate once, fall forever.",
+    "What a lovely sound as it sinks.",
+    "In the wrong place yet again.",
+    "The rim belongs to me.",
+    "Nothing stays on this board forever.",
+    "One marble for eternity.",
+    "That fall was only a matter of time.",
+    "No clinging can save it now.",
+    "Welcome to the embers.",
+    "The fire accepts with gratitude.",
+    "Another gap in your defense.",
+    "A glowing end.",
+    "Deep, scorching, and final.",
+    "The board casts you off.",
+    "Like a stone in a sea of fire.",
+    "What a pity … not really.",
+    "And the lava rises.",
+    # --- 28 slightly longer sayings ---
+    "That was no slip. That was an invitation into the lava.",
+    "Hear that hiss? Another stone that will never return.",
+    "Standing so close to the rim … brave. Or simply unwise.",
+    "You thought your line would hold. The abyss disagreed.",
+    "A brief moment of silence … and then the fire swallows everything.",
+    "Give up the centre, and you feed the depths. Thank you for the gift.",
+    "Watch how it glows before it vanishes. Almost poetic.",
+    "You leave them on the rim for me … and expect mercy?",
+    "One after another. The lava has all the time in the world.",
+    "Every stone that falls makes your stance smaller … and mine greater.",
+    "A little pressure in the right spot … and the depths do the rest.",
+    "Life on the rim is perilous. Though you are learning that yourself.",
+    "That stone clearly wanted to go down. Who am I to stop it?",
+    "One tiny mistake, one long fall. That is how this game is played.",
+    "The flames below grow impatient. Good of you to keep them fed.",
+    "Look closely. This is what a melting defense looks like.",
+    "You cling to the basalt … yet the abyss pulls harder.",
+    "Six will suffice. And we step closer to the end once more.",
+    "It was a fine stone. Now it is only smoke and embers.",
+    "Sometimes you need no grand plan … only an open rim.",
+    "Listen to the boiling below. That is where your last move rests.",
+    "Too many stones at the abyss, too little grip. That could not end well.",
+    "A gentle push, a blazing end. Right to my taste.",
+    "The fire below takes no prisoners … and gives nothing back.",
+    "First the rim trembles, then the line breaks. Then the lava claims it.",
+    "Keep playing like this, and the abyss will soon be fuller than the board.",
+    "One last glance over the edge … and then only darkness and embers.",
+    "Turn the board however you please. The abyss is the same on every side.",
+]
+
+GREET_QUOTES_EN: list[str] = [
+    # --- 35 short & punchy greetings ---
+    "Welcome to the abyss.",
+    "The lava is already waiting.",
+    "Back above the fire.",
+    "The basalt calls for you.",
+    "Ready for the fall?",
+    "The embers still burn hot.",
+    "Step closer to the rim.",
+    "The board belongs to us again.",
+    "Six marbles. One abyss.",
+    "Good to see you dare return.",
+    "The depths have missed you.",
+    "The fire burns for you.",
+    "Time to send someone over the edge.",
+    "All is ready. The lava too.",
+    "Hear the rumble beneath the board?",
+    "Another match above the embers?",
+    "The abyss never sleeps.",
+    "Let the stones roll.",
+    "Who falls first today?",
+    "Dark stone. Bright pearl. One fire.",
+    "The match begins … and the deep awaits.",
+    "Bold of you to come back here.",
+    "The melt is especially hungry today.",
+    "Choose your moves wisely.",
+    "The rim knows no friends.",
+    "Step inside. The abyss is open.",
+    "Craving fire once again?",
+    "The stones are ready. Are you?",
+    "Six offerings the deep demands.",
+    "Welcome back to the heat.",
+    "The basalt is cold. The lava is not.",
+    "Let us see who holds their ground today.",
+    "The board awakens.",
+    "One false move is all it takes.",
+    "May the stronger push prevail.",
+    # --- 15 slightly longer greetings ---
+    "Welcome to Hexodus. Hold the centre … or meet the depths.",
+    "The flames below grow restless. Do not keep them waiting long.",
+    "Fourteen stones, a narrow rim … and beneath it all, nothing but embers.",
+    "You are back. Let us see who feeds the abyss today.",
+    "All is still above the sea of fire. But not for long.",
+    "Polished marbles, scorching basalt, and no room for mercy. Let us begin.",
+    "They say the centre wins games. The rim ends them.",
+    "Listen to the crust crackle below. The depths welcome company.",
+    "Back again? Splendid. The fire still has plenty of room.",
+    "Two colours, one board, and six steps to ruin.",
+    "Go ahead, peer down into the lava … so you know what awaits.",
+    "No pity, no turning back. Just stone against stone above the abyss.",
+    "The basalt carries you both. Just not all of your marbles.",
+    "Make your opening move. The melt watches every shift.",
+    "Welcome back. Let us see if you stay clear of the rim this time.",
+]
+
+END_ONYX_QUOTES_EN: list[str] = [
+    # --- 18 short & punchy Onyx wins ---
+    "Onyx rules the board.",
+    "The pearls have melted. Onyx prevails.",
+    "Black remains. White sinks.",
+    "Onyx has fed the depths … with your pearls.",
+    "Victory for Onyx. Merciless.",
+    "No pearl withstands the darkness.",
+    "Onyx stands. The rest is ash.",
+    "The dark stone triumphs.",
+    "Six pearls for the lava. Onyx wins.",
+    "Nothing could match Onyx today.",
+    "The black stone belongs on this throne.",
+    "Pearl shatters. Onyx endures.",
+    "Darkness claims this board.",
+    "Onyx sends the final pearl down.",
+    "A decisive victory for the dark side.",
+    "The basalt bows before Onyx.",
+    "Every pearl burned away. Onyx triumphs.",
+    "Dark stone, final verdict.",
+    # --- 7 slightly longer Onyx wins ---
+    "Six pearls in the sea of fire. Onyx cleared this board without mercy.",
+    "The lustre of the pearls is extinguished. Only Onyx remains above the embers.",
+    "First the pearls faltered, then the deep devoured them. A worthy win for Onyx.",
+    "Bright stones do not belong on this rim. Onyx has just proved it.",
+    "The lava has claimed its tribute … in radiant white. Onyx wins.",
+    "Stone by stone, Onyx drove you over the edge. The match is over.",
+    "In the end, only who stays on the basalt counts. Today, that is Onyx.",
+]
+
+END_PEARL_QUOTES_EN: list[str] = [
+    # --- 18 short & punchy Pearl wins ---
+    "Pearl triumphs over the board.",
+    "Onyx has fallen. Pearl reigns.",
+    "White remains. Black sinks.",
+    "Pearl sends the final Onyx into the embers.",
+    "Victory for Pearl. Cold and precise.",
+    "Even Onyx melts in the sea of fire.",
+    "The bright stone wins the duel.",
+    "Six Onyx for the depths. Pearl prevails.",
+    "Darkness yields to Pearl.",
+    "Pearl holds the upper hand.",
+    "Onyx crumbles. Pearl stands untouched.",
+    "A gleaming victory for Pearl.",
+    "Black goes under. Pearl stands above all.",
+    "No chance for Onyx. The board belongs to Pearl.",
+    "The bright stone lets the abyss speak.",
+    "Every shadow swept off the rim. Pearl wins.",
+    "Radiant, cold, victorious … Pearl.",
+    "Onyx vanishes in the lava. Pearl endures.",
+    # --- 7 slightly longer Pearl wins ---
+    "Six dark stones in the melt. Pearl commanded this board with icy poise.",
+    "Onyx thought the darkness owned this place. Pearl proved otherwise.",
+    "One stone after another vanished in the fire … and in the end, only Pearl shines.",
+    "Even the hardest Onyx falls when Pearl commands the centre. The match is over.",
+    "The depths have swallowed the dark stone. The board belongs to Pearl alone.",
+    "Cold light above molten lava. Pearl closes the game with iron calm.",
+    "Be as dark as basalt if you wish … against Pearl, you do not stay on this board today.",
+]
+
+assert len(DROP_QUOTES_EN) == 100
+assert len(GREET_QUOTES_EN) == 50
+assert len(END_ONYX_QUOTES_EN) == 25
+assert len(END_PEARL_QUOTES_EN) == 25
+
 VOICES = {
-    "m": ("de-DE-ChristophNeural", "-14%", "-11Hz"),
-    "f": ("de-DE-TanjaNeural", "-14%", "-8Hz"),
+    "de": {
+        "m": ("de-DE-ChristophNeural", "-14%", "-11Hz"),
+        "f": ("de-DE-TanjaNeural", "-14%", "-8Hz"),
+    },
+    "en": {
+        "m": ("en-US-ChristopherNeural", "-14%", "-11Hz"),
+        "f": ("en-US-AriaNeural", "-14%", "-8Hz"),
+    },
 }
 
 
@@ -330,23 +561,31 @@ def resolve_dry_path(tag: str) -> Path:
     return primary
 
 
-# Each job is (tag, gender, out_mp3, text)
-def collect_jobs() -> list[tuple[str, str, Path, str]]:
-    jobs: list[tuple[str, str, Path, str]] = []
+# Each job is (tag, lang, gender, out_mp3, text)
+def collect_jobs(lang: str) -> list[tuple[str, str, str, Path, str]]:
+    jobs: list[tuple[str, str, str, Path, str]] = []
+    if lang == "de":
+        drops, greets, end_m, end_f = DROP_QUOTES, GREET_QUOTES, END_ONYX_QUOTES, END_PEARL_QUOTES
+        root = OUT_ROOT
+        pfx = ""
+    else:
+        drops, greets, end_m, end_f = DROP_QUOTES_EN, GREET_QUOTES_EN, END_ONYX_QUOTES_EN, END_PEARL_QUOTES_EN
+        root = OUT_ROOT / "en"
+        pfx = "en_"
     for gender in ("m", "f"):
-        for i, text in enumerate(DROP_QUOTES, start=1):
-            jobs.append((f"drop_{gender}_{i:03d}", gender, OUT_ROOT / gender / f"{i:03d}.mp3", text))
+        for i, text in enumerate(drops, start=1):
+            jobs.append((f"{pfx}drop_{gender}_{i:03d}", lang, gender, root / gender / f"{i:03d}.mp3", text))
     for gender in ("m", "f"):
-        for i, text in enumerate(GREET_QUOTES, start=1):
-            jobs.append((f"greet_{gender}_{i:03d}", gender, OUT_ROOT / "greet" / gender / f"{i:03d}.mp3", text))
-    for i, text in enumerate(END_ONYX_QUOTES, start=1):
-        jobs.append((f"end_m_{i:03d}", "m", OUT_ROOT / "end" / "m" / f"{i:03d}.mp3", text))
-    for i, text in enumerate(END_PEARL_QUOTES, start=1):
-        jobs.append((f"end_f_{i:03d}", "f", OUT_ROOT / "end" / "f" / f"{i:03d}.mp3", text))
+        for i, text in enumerate(greets, start=1):
+            jobs.append((f"{pfx}greet_{gender}_{i:03d}", lang, gender, root / "greet" / gender / f"{i:03d}.mp3", text))
+    for i, text in enumerate(end_m, start=1):
+        jobs.append((f"{pfx}end_m_{i:03d}", lang, "m", root / "end" / "m" / f"{i:03d}.mp3", text))
+    for i, text in enumerate(end_f, start=1):
+        jobs.append((f"{pfx}end_f_{i:03d}", lang, "f", root / "end" / "f" / f"{i:03d}.mp3", text))
     return jobs
 
 
-async def synth_one(sem: asyncio.Semaphore, tag: str, gender: str, out_mp3: Path, text: str, force: bool = False, resynth: bool = False) -> None:
+async def synth_one(sem: asyncio.Semaphore, tag: str, lang: str, gender: str, out_mp3: Path, text: str, force: bool = False, resynth: bool = False) -> None:
     if not force and out_mp3.exists() and out_mp3.stat().st_size > 3000:
         return
     dry_mp3 = resolve_dry_path(tag)
@@ -355,7 +594,7 @@ async def synth_one(sem: asyncio.Semaphore, tag: str, gender: str, out_mp3: Path
     import edge_tts
 
     target_dry = DRY_DIR / f"{tag}.mp3"
-    voice, rate, pitch = VOICES[gender]
+    voice, rate, pitch = VOICES[lang][gender]
     async with sem:
         for attempt in range(5):
             try:
@@ -369,11 +608,11 @@ async def synth_one(sem: asyncio.Semaphore, tag: str, gender: str, out_mp3: Path
                 await asyncio.sleep(0.8 * (attempt + 1))
 
 
-async def synth_all(jobs: list[tuple[str, str, Path, str]], force: bool = False, resynth: bool = False) -> None:
+async def synth_all(jobs: list[tuple[str, str, str, Path, str]], force: bool = False, resynth: bool = False) -> None:
     pending = [
         j for j in jobs
         if resynth or (
-            (force or not (j[2].exists() and j[2].stat().st_size > 3000))
+            (force or not (j[3].exists() and j[3].stat().st_size > 3000))
             and not (resolve_dry_path(j[0]).exists() and resolve_dry_path(j[0]).stat().st_size > 1500)
         )
     ]
@@ -381,7 +620,7 @@ async def synth_all(jobs: list[tuple[str, str, Path, str]], force: bool = False,
         print("TTS dry synthesis: all cached dry tracks already exist, skipped.", flush=True)
         return
     sem = asyncio.Semaphore(8)
-    tasks = [synth_one(sem, tag, gender, out_mp3, text, force, resynth) for tag, gender, out_mp3, text in pending]
+    tasks = [synth_one(sem, tag, lang, gender, out_mp3, text, force, resynth) for tag, lang, gender, out_mp3, text in pending]
     done = 0
     total = len(tasks)
     for coro in asyncio.as_completed(tasks):
@@ -473,11 +712,14 @@ def render_one(args: tuple[str, str, Path, Path, Path, bool]) -> str:
 
 def main() -> None:
     only_gender = None
+    lang_arg = "de"
     force = "--force" in sys.argv
     resynth = "--resynth" in sys.argv
     for i, a in enumerate(sys.argv[1:]):
         if a == "--gender" and i + 2 < len(sys.argv):
             only_gender = sys.argv[i + 2]
+        elif a == "--lang" and i + 2 < len(sys.argv):
+            lang_arg = sys.argv[i + 2]
 
     DRY_DIR.mkdir(parents=True, exist_ok=True)
     TMP_DIR.mkdir(parents=True, exist_ok=True)
@@ -487,16 +729,19 @@ def main() -> None:
     make_ir(ir_abyss, duration=2.2, decay_pow=2.8, fc_start=2200, fc_end=420, seed=101, force=force)
     make_ir(ir_ghost, duration=0.65, decay_pow=2.2, fc_start=1800, fc_end=500, seed=303, force=force)
 
-    all_jobs = collect_jobs()
-    jobs = [j for j in all_jobs if only_gender is None or j[1] == only_gender]
-    pending = jobs if force else [j for j in jobs if not (j[2].exists() and j[2].stat().st_size > 3000)]
-    print(f"Total clips={len(all_jobs)}, selected={len(jobs)}, rendering={len(pending)}, force={force}", flush=True)
+    langs = ("de", "en") if lang_arg == "all" else (lang_arg,)
+    all_jobs: list[tuple[str, str, str, Path, str]] = []
+    for lg in langs:
+        all_jobs.extend(collect_jobs(lg))
+    jobs = [j for j in all_jobs if only_gender is None or j[2] == only_gender]
+    pending = jobs if force else [j for j in jobs if not (j[3].exists() and j[3].stat().st_size > 3000)]
+    print(f"Lang={lang_arg}, total clips={len(all_jobs)}, selected={len(jobs)}, rendering={len(pending)}, force={force}", flush=True)
 
     print("Step 1/2: Synthesizing neural voice tracks...", flush=True)
     asyncio.run(synth_all(jobs, force, resynth))
 
     print("Step 2/2: Rendering Diablo-3 DSP voice tracks (M1 & F1)...", flush=True)
-    render_jobs = [(tag, gender, out_mp3, ir_abyss, ir_ghost, force) for tag, gender, out_mp3, _ in pending]
+    render_jobs = [(tag, gender, out_mp3, ir_abyss, ir_ghost, force) for tag, _lang, gender, out_mp3, _ in pending]
     workers = min(8, os.cpu_count() or 4)
     completed = 0
     with concurrent.futures.ThreadPoolExecutor(max_workers=workers) as ex:
@@ -505,8 +750,8 @@ def main() -> None:
             if completed % 20 == 0 or completed == len(render_jobs):
                 print(f"DSP rendering: {completed}/{len(render_jobs)}", flush=True)
 
-    missing = [str(out) for _, _, out, _ in all_jobs if not (out.exists() and out.stat().st_size > 3000)]
-    total_bytes = sum(out.stat().st_size for _, _, out, _ in all_jobs if out.exists())
+    missing = [str(out) for _, _, _, out, _ in all_jobs if not (out.exists() and out.stat().st_size > 3000)]
+    total_bytes = sum(out.stat().st_size for _, _, _, out, _ in all_jobs if out.exists())
     print(f"Complete! files={len(all_jobs) - len(missing)}/{len(all_jobs)}, total={total_bytes / (1024 * 1024):.2f} MB", flush=True)
     if missing:
         print("Missing:", missing[:10], file=sys.stderr)

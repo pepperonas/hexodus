@@ -1,13 +1,18 @@
 import type { SpeechEnvelope, SpeechEvent } from '../audio.ts'
 
 const ACCENT_RE =
-  /(glut|lava|abgrund|feuer|feuersee|hexodus|onyx|perle|perlen|zischen|tiefe|basalt|asche|verderben|schmelze|flammen|tragisch|gnadenlos|vergessen|erbarmen|dunkel|herrscht|triumphiert|brett|finsternis|untergang|geschmolzen|heiß|beendet|schwerkraft|weg)/i
+  /(glut|lava|abgrund|feuer|feuersee|hexodus|onyx|perle|perlen|zischen|tiefe|basalt|asche|verderben|schmelze|flammen|tragisch|gnadenlos|vergessen|erbarmen|dunkel|herrscht|triumphiert|brett|finsternis|untergang|geschmolzen|heiß|beendet|schwerkraft|weg|abyss|ember|embers|fire|pearl|pearls|hiss|depths|deep|ash|ashes|ruin|doom|melt|melted|molten|flame|flames|tragic|mercy|merciless|forgotten|dark|darkness|rules|reigns|triumphs|board|shadow|shadows|gravity|gone|rim|edge|heat|smoke|sparks|burn|burned|eternity|throne|crumbles|swallows|swallowed|cold|hot|final|verdict|victory|prevails|endures)/i
 
 const GLUE = new Set([
   'in', 'die', 'der', 'das', 'den', 'dem', 'des', 'ein', 'eine', 'einen', 'einem', 'einer',
   'im', 'am', 'an', 'auf', 'für', 'zu', 'mit', 'von', 'und', 'oder', 'nicht', 'so', 'wie',
   'bei', 'über', 'gegen', 'du', 'dich', 'dir', 'ist', 'war', 'hat', 'wird', 'nur', 'noch',
   'mehr', 'bis', 'als', 'hier', 'da', 'es', 'sie', 'er', 'ihn', 'ihm', 'ihr', 'sich', 'man',
+  'the', 'a', 'an', 'of', 'to', 'for', 'by', 'with', 'from', 'on', 'at', 'into', 'onto',
+  'over', 'off', 'out', 'up', 'and', 'or', 'but', 'not', 'no', 'as', 'if', 'is', 'are',
+  'was', 'were', 'be', 'has', 'have', 'will', 'just', 'still', 'only', 'too', 'one', 'all',
+  'that', 'this', 'it', 'its', 'you', 'your', 'me', 'my', 'we', 'us', 'our', 'he', 'she',
+  'they', 'who', 'what', 'how', 'here', 'there', 'now', 'then',
 ])
 
 /** Flank positions around the central falling marble so the dive & splash stay unobstructed; climax lands dead center. */
