@@ -170,9 +170,28 @@ button { cursor: pointer; }
 .wait-clock b { color: var(--molten); }
 #foe { top: var(--st); }
 #me { bottom: var(--sb); }
+.plate::before { content: ''; position: absolute; inset: 0; pointer-events: none; opacity: 0; background: linear-gradient(112deg, transparent 22%, rgba(255, 196, 120, 0.22) 44%, rgba(255, 240, 206, 0.42) 50%, rgba(255, 152, 68, 0.2) 56%, transparent 78%); transform: translateX(-125%); }
 .plate::after { content: ''; position: absolute; left: 0; right: 0; bottom: 0; height: 2px; background: linear-gradient(90deg, var(--ember), var(--molten)); transform: scaleX(0); transform-origin: left; transition: transform 0.5s var(--out); }
 .plate.turn { background: rgba(44, 24, 16, 0.8); }
 .plate.turn::after { transform: scaleX(1); }
+.plate.gleam { animation: plate-gleam 0.95s var(--out); }
+.plate.gleam::before { animation: plate-sheen 0.95s var(--out); }
+.plate.gleam .who b { animation: plate-name-glow 0.95s var(--out); }
+@keyframes plate-gleam {
+  0% { border-color: var(--line); box-shadow: inset 0 0 0 rgba(255, 178, 96, 0); }
+  28% { border-color: rgba(255, 198, 128, 0.72); box-shadow: inset 0 0 22px rgba(255, 164, 82, 0.28); }
+  100% { border-color: var(--line); box-shadow: inset 0 0 0 rgba(255, 178, 96, 0); }
+}
+@keyframes plate-sheen {
+  0% { opacity: 0; transform: translateX(-125%); }
+  18% { opacity: 1; }
+  82% { opacity: 0.75; }
+  100% { opacity: 0; transform: translateX(125%); }
+}
+@keyframes plate-name-glow {
+  0%, 100% { color: inherit; text-shadow: none; }
+  30% { color: #fff4df; text-shadow: 0 0 12px rgba(255, 186, 108, 0.65); }
+}
 .stone { width: 46px; height: 46px; border-radius: 50%; grid-row: span 2; pointer-events: none; }
 #draw { position: absolute; left: 50%; top: 46%; transform: translate(-50%, -50%); z-index: 3; width: min(460px, calc(100vw - 32px)); padding: 20px 18px 16px; text-align: center; pointer-events: none; background: rgba(16, 10, 9, 0.94); border: 1px solid var(--line-2); clip-path: polygon(18px 0, 100% 0, 100% calc(100% - 18px), calc(100% - 18px) 100%, 0 100%, 0 18px); transition: opacity 0.35s; }
 #draw.gone { opacity: 0; }

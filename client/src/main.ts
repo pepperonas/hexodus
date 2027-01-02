@@ -431,9 +431,20 @@ function plate(): void {
   undoBtn.title = t(online ? 'undoAsk' : 'undo')
   undoBtn.setAttribute('aria-label', undoBtn.title)
 }
+let gleamTimer: ReturnType<typeof setTimeout> | undefined
+function gleamPlate(): void {
+  const el = plates.me
+  clearTimeout(gleamTimer)
+  el.classList.remove('gleam')
+  void el.offsetWidth
+  el.classList.add('gleam')
+  gleamTimer = setTimeout(() => el.classList.remove('gleam'), 980)
+}
+
 onLongPress(plates.me, () => {
   if (!match || match.end || !alone(match)) return
   match.setAuto(!match.auto)
+  if (match.auto) gleamPlate()
   navigator.vibrate?.(match.auto ? [35] : [20, 60, 20])
   plate()
 })
@@ -442,6 +453,7 @@ function toggleHint(): void {
   if (!match || match.end || !alone(match)) return
   hinting = !match.hinting
   match.setHint(hinting)
+  if (hinting) gleamPlate()
   navigator.vibrate?.(hinting ? [20] : [12, 50, 12])
   plate()
 }
