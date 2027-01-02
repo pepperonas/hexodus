@@ -1,5 +1,5 @@
 /** Hold your own name plate this long: the autopilot takes over (or hands back). */
-export const HOLD_MS = 1500
+export const HOLD_MS = 3000
 /** Hold the manual entry this long: the hidden tactics guide opens. */
 export const TACTICS_HOLD_MS = 3000
 /** Moving further than this breaks the hold off. */
@@ -50,7 +50,7 @@ export function onLongPress(el: HTMLElement, fire: () => void, ms = HOLD_MS): vo
 }
 
 /** This many quick taps on the own name plate: the best move is shown (or no longer). */
-export const TAPS = 5
+export const TAPS = 3
 /** Longest pause between two of them, and longest single touch. */
 const GAP_MS = 550
 

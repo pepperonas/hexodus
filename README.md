@@ -1,6 +1,6 @@
 # Hexodus
 
-[![Version](https://img.shields.io/badge/version-v0.6.3-ff7a2f?style=flat-square&labelColor=140e0d)](https://github.com/pepperonas/hexodus/releases)
+[![Version](https://img.shields.io/badge/version-v0.6.4-ff7a2f?style=flat-square&labelColor=140e0d)](https://github.com/pepperonas/hexodus/releases)
 [![Live](https://img.shields.io/badge/live-hexodus.celox.io-ffb871?style=flat-square&labelColor=140e0d)](https://hexodus.celox.io)
 [![Lines of Code](https://img.shields.io/badge/LoC-11.5k%20prod%20%C2%B7%2014.2k%20total-d96524?style=flat-square&labelColor=140e0d)](#entwickeln)
 [![Unit Tests](https://img.shields.io/badge/unit%20tests-67%20passing%20(11%20suites)-2f6b45?style=flat-square&labelColor=140e0d)](#entwickeln)
@@ -10,7 +10,7 @@
 [![PWA](https://img.shields.io/badge/PWA-offline%20ready-6a4b3e?style=flat-square&labelColor=140e0d)](https://hexodus.celox.io)
 
 Kugel-Duell auf einem sechseckigen Obsidianbrett über einem Lava-Abgrund. Wer zuerst sechs gegnerische Kugeln vom Brett schiebt, gewinnt.
-**Live: https://hexodus.celox.io** · v0.6.3 (SemVer 2.0.0) · Three.js, TypeScript, Node.
+**Live: https://hexodus.celox.io** · v0.6.4 (SemVer 2.0.0) · Three.js, TypeScript, Node.
 
 [![Hexodus – Jetzt live spielen](docs/hexodus.jpg)](https://hexodus.celox.io)
 

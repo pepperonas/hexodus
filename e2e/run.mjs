@@ -66,7 +66,7 @@ const hold = async (p, ms) => {
   await p.mouse.up()
 }
 /** Quick taps on the own name plate. */
-const taps = async (p, n = 5) => {
+const taps = async (p, n = 3) => {
   const b = await p.locator('#me').boundingBox()
   // every touch carries its own time, 120 ms apart: a busy computer must not turn quick taps into slow ones
   const cdp = await p.context().newCDPSession(p)
@@ -233,7 +233,7 @@ const tests = {
     assert.ok(await white.locator('#toast').isHidden())
     // the autopilot leaves the player time to answer
     await n(black, 2)
-    await hold(black, 1700)
+    await hold(black, 3200)
     await white.click(ask)
     await black.locator('#toast >> text=Erlauben').waitFor()
     await black.waitForTimeout(9000)
@@ -256,9 +256,9 @@ const tests = {
   },
   async cheat() {
     const { a, b } = await pair()
-    await hold(a, 700)
+    await hold(a, 1500)
     assert.equal((await state(a)).auto, false, 'a short press does nothing')
-    await hold(a, 1700)
+    await hold(a, 3200)
     assert.equal((await state(a)).auto, true)
     assert.equal(await b.evaluate(() => window.__hexodus.match().auto), false)
     const t0 = Date.now()
@@ -274,7 +274,7 @@ const tests = {
     const sent = a.wire.filter(([d]) => d === '>').map(([, s]) => JSON.parse(s))
     assert.ok(sent.filter((m) => m.t === 'move').every((m) => Object.keys(m).sort().join() === 'm,n,t'))
     // hold again: the player is in charge
-    await hold(a, 1700)
+    await hold(a, 3200)
     assert.equal((await state(a)).auto, false)
     await act(b)
     await a.waitForTimeout(1500)
@@ -386,7 +386,7 @@ Object.assign(tests, {
   // the line drops while the autopilot is about to move: it must go on after the reconnect
   async cheatOffline() {
     const { black, white } = await pair()
-    await hold(black, 1700)
+    await hold(black, 3200)
     await black.evaluate(() => {
       const c = window.__hexodus.conn()
       const s = c.send
@@ -398,14 +398,14 @@ Object.assign(tests, {
     await until(white, () => window.__hexodus.match().game.moves.length === 1, 15_000)
     assert.equal((await state(black)).auto, true)
   },
-  // five quick taps show the best move and nothing else; the friend's page learns nothing
+  // three quick taps show the best move and nothing else; the friend's page learns nothing
   async hint() {
     const { a, b, black, white } = await pair()
     const hint = (p) => p.evaluate(() => window.__hexodus.match().hint && { own: window.__hexodus.match().hint.effect.own.length, now: window.__hexodus.match().hint.game === window.__hexodus.match().game })
     await ready(black)
-    await taps(black, 4)
+    await taps(black, 2)
     await black.waitForTimeout(1500)
-    assert.equal(await black.evaluate(() => window.__hexodus.match().hinting), false, 'four are not enough')
+    assert.equal(await black.evaluate(() => window.__hexodus.match().hinting), false, 'two are not enough')
     await taps(black)
     await until(black, () => window.__hexodus.match().hint)
     assert.ok((await hint(black)).own >= 1)
@@ -487,7 +487,7 @@ Object.assign(tests, {
       await p.waitForTimeout(1200)
     }
     // the hidden helpers stay away
-    await hold(p, 1800)
+    await hold(p, 3200)
     assert.equal((await state(p)).auto, false)
     // one move back, the other player's turn again
     await p.click('[title="Zug zurück"]')

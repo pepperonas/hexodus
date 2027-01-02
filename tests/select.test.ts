@@ -101,19 +101,19 @@ describe('quick taps', () => {
     onTaps({ addEventListener: (k: string, f: never) => (on[k] = f) } as unknown as HTMLElement, () => fired++)
     return { tap: (t: number, long = 50) => (on.pointerdown!({ button: 0, timeStamp: t }), on.pointerup!({ button: 0, timeStamp: t + long })), get fired() { return fired } }
   }
-  it('five in a row fire once, slow ones and a long press do not', () => {
+  it('three in a row fire once, slow ones and a long press do not', () => {
     const a = setup()
-    for (let i = 0; i < 9; i++) a.tap(i * 200)
+    for (let i = 0; i < 5; i++) a.tap(i * 200)
     expect(a.fired).toBe(1)
-    a.tap(9 * 200)
+    a.tap(5 * 200)
     expect(a.fired).toBe(2)
     const b = setup()
-    for (let i = 0; i < 9; i++) b.tap(i * 900)
+    for (let i = 0; i < 6; i++) b.tap(i * 900)
     expect(b.fired).toBe(0)
     const c = setup()
-    for (let i = 0; i < 4; i++) c.tap(i * 200)
-    c.tap(800, 1600)
-    c.tap(2500)
+    for (let i = 0; i < 2; i++) c.tap(i * 200)
+    c.tap(400, 1600)
+    c.tap(2100)
     expect(c.fired).toBe(0)
   })
 })
