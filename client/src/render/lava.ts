@@ -4,8 +4,8 @@ import { COLD, HEAT, shared } from './glsl.ts'
 import { LAKE } from './ground.ts'
 
 const HITS = 16
-/** Longest step; every picture advances the lake by exactly its own time, else it would judder. */
-const STEP = 1 / 30
+/** Fixed real-time tick. At 1024² the Courant number is 0.609 at normal speed. */
+const STEP = 1 / 60
 /** Steps of the past before the first look. */
 const WARM = 60
 
@@ -90,10 +90,15 @@ export class LavaSim {
           if (S > T) T = mix(T, S, 1.0 - exp(-uDt * 1.6));
           if (uFirst > 0.5) { T = S; s = vec4(S, 0.0, 0.0, e); }
           float h = s.g, v = s.b;
-          float around = texture2D(uPrev, vUv + vec2(uTexel, 0.0)).g + texture2D(uPrev, vUv - vec2(uTexel, 0.0)).g + texture2D(uPrev, vUv + vec2(0.0, uTexel)).g + texture2D(uPrev, vUv - vec2(0.0, uTexel)).g;
+          // Dampen short waves using the velocity Laplacian. Changing the wave
+          // speed on alternating long/short frames used to pump energy into the grid.
+          vec2 ex = vec2(uTexel, 0.0);
+          vec2 lap = texture2D(uPrev, vUv + ex).gb + texture2D(uPrev, vUv - ex).gb
+                   + texture2D(uPrev, vUv + ex.yx).gb + texture2D(uPrev, vUv - ex.yx).gb - 4.0 * s.gb;
           float cell = ${(2 * LAKE).toFixed(1)} * uTexel;
-          float c2 = min(6.6, 0.42 * cell * cell / (uDt * uDt));
-          v += (around - 4.0 * h) * c2 / (cell * cell) * uDt * step(uFirst, 0.5);
+          float courant2 = min(0.38, 6.6 * uDt * uDt / (cell * cell));
+          float viscosity = min(0.045, 0.013 * uDt / (cell * cell));
+          v += (lap.x * courant2 / uDt + lap.y * viscosity) * step(uFirst, 0.5);
           v -= h * 1.1 * uDt;
           for (int i = 0; i < ${HITS}; i++) {
             if (uHit[i].w <= 0.0) continue;
@@ -182,13 +187,19 @@ export class LavaSim {
     return { mesh: this.quad, target: this.a }
   }
 
-  update(r: THREE.WebGLRenderer, dt: number): void {
+  private remainder = 0
+
+  update(r: THREE.WebGLRenderer, real: number, speed: number): void {
     const before = r.getRenderTarget()
     if (!this.warm) this.age(r, WARM)
     if (this.old) this.takeOver(r)
-    const n = Math.min(3, Math.max(1, Math.ceil(dt / STEP)))
+    // Integrate in fixed ticks even if display frames alternate between 30 and 60 Hz.
+    // Only the deliberate time ramp of a fall scales the physics step.
+    this.remainder += real
+    const n = Math.floor((this.remainder + 1e-9) / STEP)
+    this.remainder -= n * STEP
     const u = this.quad.material.uniforms.uDt!
-    u.value = Math.min(STEP, Math.max(dt / n, 1e-4))
+    u.value = STEP * speed
     for (let i = 0; i < n; i++) this.pass(r, false)
     u.value = STEP
     r.setRenderTarget(before)
@@ -277,11 +288,11 @@ function makeLake(g: THREE.BufferGeometry, sim: LavaSim, shore: THREE.Texture, u
       }
       void main() {
         // hot air trembles over the melt
-        float near = textureLod(uSim, lakeUv(vP.xz), 3.5).r;
-        vec2 p = vP.xz + (texture2D(uNoise, vec2(vP.x * 0.16, vP.z * 0.16 + uTime * 0.21)).rg - 0.5) * 0.34 * smoothstep(0.08, 0.6, near);
+        float near = textureLod(uSim, lakeUv(vP.xz), 3.5 + uCinema).r;
+        vec2 p = vP.xz + (texture2D(uNoise, vec2(vP.x * 0.16, vP.z * 0.16 + uTime * 0.21)).rg - 0.5) * mix(0.34, 0.095, uCinema) * smoothstep(0.08, 0.6, near);
         vec2 uv = lakeUv(p);
         vec4 s = texture2D(uSim, uv);
-        float E = mix(0.16, 0.076, uCinema);
+        float E = mix(0.16, 0.13, uCinema);
         vec4 sx = texture2D(uSim, lakeUv(p + vec2(E, 0.0))), sz = texture2D(uSim, lakeUv(p + vec2(0.0, E)));
         vec3 dx = (sx - s).rga / E, dz = (sz - s).rga / E;
         float T = s.r;
@@ -302,12 +313,6 @@ function makeLake(g: THREE.BufferGeometry, sim: LavaSim, shore: THREE.Texture, u
         float phase = s.a * 44.0 + hi.r * 24.0 + fract(hi.a * 3.0) * 1.5 + st.a * 3.4;
         float rope = young * smoothstep(0.5, 0.72, hi.b + (st.b - 0.5) * 0.3);
         vec2 slope = st.rg * mix(1.0, 0.45, young) + vec2(dx.b, dz.b) * cos(phase) * 1.0 * rope - vec2(dx.g, dz.g) * vec2(1.0, 1.0) * 1.5;
-        if (uCinema > 0.5) {
-          vec4 grit = texture2D(uCrust, p * 0.83 + hi.rg * 0.06 - v * 0.04);
-          float detail = (1.0 - smoothstep(4.0, 16.0, vD)) * (1.0 - smoothstep(0.42, 0.8, T));
-          slope += (grit.rg - 0.5) * 0.55 * detail;
-          rock += (grit.b - 0.5) * 0.34 * detail;
-        }
         vec3 n = normalize(vec3(slope.x, 0.66, -slope.y));
         vec3 view = normalize(cameraPosition - vP);
 
@@ -336,7 +341,9 @@ function makeLake(g: THREE.BufferGeometry, sim: LavaSim, shore: THREE.Texture, u
         float open = smoothstep(0.56, 0.74, tear);
         float veins = smoothstep(0.44, 0.18, st.b) * smoothstep(0.1, 0.5, T) + smoothstep(0.34, 0.12, st.a) * smoothstep(0.24, 0.6, T) * 0.7;
         // a thin skin forms on it and tears again
-        vec4 fl = texture2D(uNoise, p * 0.085 - v * (f0 - 0.5) * PERIOD * 0.085 + (hi.ba - 0.5) * 0.16);
+        vec2 skinUV = p * 0.085 + (hi.ba - 0.5) * 0.16;
+        vec4 fl = texture2D(uNoise, skinUV - v * (f0 - 0.5) * PERIOD * 0.085) * w0
+                + texture2D(uNoise, skinUV - v * (f1 - 0.5) * PERIOD * 0.085) * w1;
         float skin = smoothstep(0.36, 0.66, fl.g * 0.6 + st.a * 0.4 + (0.9 - T) * 0.35);
         float slosh = clamp(s.g * 0.22 + length(vec2(dx.g, dz.g)) * 0.22, -0.16, 0.34);
         float heatv = open * (0.44 + 0.5 * smoothstep(0.55, 1.05, T) + 0.24 * (fl.r - 0.5) + slosh) * (1.0 - 0.62 * skin * (1.0 - smoothstep(0.85, 1.1, T)));

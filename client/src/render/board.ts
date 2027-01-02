@@ -201,7 +201,6 @@ export function makeBoard(): Board {
         float bowlFine = 0.58 + 0.12 * nzHi.b;
         roughnessFactor = mix(roughnessFactor * mix(0.72, 1.48, nz.a * 0.65 + nzHi.r * 0.35), bowlFine, gBowl);
         roughnessFactor = mix(roughnessFactor, 0.17, rimPol * 0.55);
-        if (uCinema > 0.5) roughnessFactor += (texture2D(uNoise, vP.xz * 1.42).b - 0.5) * 0.065;
         roughnessFactor *= 1.0 - gTrack * 0.38;`)
       .replace('#include <normal_fragment_begin>', /* glsl */ `#include <normal_fragment_begin>
         {

@@ -140,7 +140,6 @@ export function marbleMaterial(color: Color): MarbleMat {
           }
           if (uCinema > 0.5) {
             reflectedLight.indirectSpecular += bounce * (0.35 + pow(1.0 - clamp(dot(wN, normalize(cameraPosition-vW)), 0.0, 1.0), 3.0));
-            reflectedLight.directDiffuse *= 1.0 + (tri(vP, 1.2).g - 0.5) * 0.035;
           }
           // Soft bowl contact darkening underneath seated marbles
           float bowlOcc = smoothstep(0.36, -0.04, vW.y) * smoothstep(0.15, -0.78, wN.y);

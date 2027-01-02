@@ -83,9 +83,6 @@ export class Sound implements StageSound {
   private readonly inflight = new Map<string, Promise<AudioBuffer | null>>()
   private speaking: { src: AudioBufferSourceNode; gain: GainNode } | null = null
   private greetEl: HTMLAudioElement | null = null
-  private voiceBusy = false
-  private voiceWaiters: (() => void)[] = []
-  private voiceDoneTimer: ReturnType<typeof setTimeout> | undefined
   private speechGen = 0
   private greeted = false
   private greetingPending = false
@@ -364,20 +361,14 @@ export class Sound implements StageSound {
         this.greetRaw = null
         this.stopVoice()
         this.greetEl = el
-        this.markVoiceBusy(7500)
-        const finishEl = () => {
+        el.onended = () => {
           if (this.greetEl === el) this.greetEl = null
-          this.resolveVoiceWaiters()
         }
-        el.onended = finishEl
-        el.onerror = finishEl
         const text = GREET_TEXTS[id - 1]
-        const dur = Number.isFinite(el.duration) && el.duration > 1 ? el.duration : 4.2
-        if (Number.isFinite(el.duration) && el.duration > 1.2) {
-          clearTimeout(this.voiceDoneTimer)
-          this.voiceDoneTimer = setTimeout(() => this.resolveVoiceWaiters(), Math.max(400, (el.duration - 0.85) * 1000))
+        if (text) {
+          const dur = Number.isFinite(el.duration) && el.duration > 1 ? el.duration : 4.2
+          this.onSpeech?.({ text, gender, kind: 'greet', duration: dur, delay: 0 })
         }
-        if (text) this.onSpeech?.({ text, gender, kind: 'greet', duration: dur, delay: 0 })
         onPlayed?.()
       },
       () => {
@@ -401,33 +392,12 @@ export class Sound implements StageSound {
     const url = greetUrl(pick.gender, id)
     this.stopVoice()
     const gen = this.speechGen
-    this.markVoiceBusy(7500)
     const load = raw
       ? raw.then((data) => (data && this.ctx ? this.ctx.decodeAudioData(data) : null)).catch(() => null)
       : this.loadAudio(url)
     const text = GREET_TEXTS[id - 1]
     void load.then((buf) => this.playVoice(buf, gen, 0.04, false, text ? { text, gender: pick.gender, kind: 'greet' } : undefined))
     return true
-  }
-  /** True while a greeting or verdict vocal is loading or speaking its words. */
-  isSpeaking(): boolean {
-    return this.voiceBusy && !this.muted
-  }
-  /** Resolves immediately when no vocal is active; otherwise waits until the spoken words finish. */
-  whenVoiceDone(): Promise<void> {
-    if (!this.isSpeaking()) return Promise.resolve()
-    return new Promise((ok) => this.voiceWaiters.push(ok))
-  }
-  private markVoiceBusy(safetyMs = 7500): void {
-    this.voiceBusy = true
-    clearTimeout(this.voiceDoneTimer)
-    this.voiceDoneTimer = setTimeout(() => this.resolveVoiceWaiters(), safetyMs)
-  }
-  private resolveVoiceWaiters(): void {
-    this.voiceBusy = false
-    clearTimeout(this.voiceDoneTimer)
-    this.voiceDoneTimer = undefined
-    for (const fn of this.voiceWaiters.splice(0)) fn()
   }
   /** Preloads the next shuffled drop saying and game-end verdicts so playback starts with zero latency. */
   primeVoice(): void {
@@ -441,7 +411,6 @@ export class Sound implements StageSound {
   /** Fades out any active abyssal voice line and cancels pending playback. */
   stopVoice(): void {
     this.speechGen++
-    this.resolveVoiceWaiters()
     this.onSpeechStop?.()
     if (this.greetEl) {
       this.greetEl.pause()
@@ -486,7 +455,6 @@ export class Sound implements StageSound {
     const id = this.endDecks[gender].draw()
     this.stopVoice()
     const gen = this.speechGen
-    this.markVoiceBusy(8000)
     const text = (gender === 'm' ? END_ONYX_TEXTS : END_PEARL_TEXTS)[id - 1]
     void this.loadAudio(endUrl(gender, id)).then((buf) => this.playVoice(buf, gen, 0.35, false, text ? { text, gender, kind: 'end' } : undefined))
     if (this.voice) void this.loadAudio(endUrl(gender, this.endDecks[gender].peek()))
@@ -498,14 +466,8 @@ export class Sound implements StageSound {
     matchOnly: boolean,
     meta?: { text: string; gender: VoiceGender; kind: 'drop' | 'greet' | 'end' },
   ): void {
-    if (!buf || gen !== this.speechGen || !this.ctx || this.muted || document.hidden) {
-      if (gen === this.speechGen) this.resolveVoiceWaiters()
-      return
-    }
-    if (matchOnly && !this.voice) {
-      this.resolveVoiceWaiters()
-      return
-    }
+    if (!buf || gen !== this.speechGen || !this.ctx || this.muted || document.hidden) return
+    if (matchOnly && !this.voice) return
     const c = this.ctx
     const src = c.createBufferSource()
     src.buffer = buf
@@ -514,17 +476,11 @@ export class Sound implements StageSound {
     src.connect(gain).connect(this.voiceGain)
     const entry = { src, gain }
     this.speaking = entry
-    const envelope = analyzeSpeech(buf)
-    if (meta?.kind !== 'drop') {
-      const doneMs = Math.max(250, Math.round((delay + Math.min(buf.duration, envelope.end + 0.14)) * 1000))
-      this.markVoiceBusy(doneMs)
-    }
     src.onended = () => {
       if (this.speaking === entry) this.speaking = null
-      if (gen === this.speechGen) this.resolveVoiceWaiters()
     }
     src.start(c.currentTime + delay)
-    if (meta) this.onSpeech?.({ ...meta, duration: buf.duration, delay, envelope })
+    if (meta) this.onSpeech?.({ ...meta, duration: buf.duration, delay, envelope: analyzeSpeech(buf) })
   }
   private loadAudio(url: string): Promise<AudioBuffer | null> {
     const hit = this.cache.get(url)

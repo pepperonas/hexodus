@@ -55,9 +55,9 @@ const Limit = {
 }
 const Vignette = {
   name: 'Grade',
-  uniforms: { tDiffuse: { value: null as THREE.Texture | null }, uAspect: { value: 1 }, uTime: shared.uTime, uDrama: { value: 0 }, uImpact: { value: 0 } },
+  uniforms: { tDiffuse: { value: null as THREE.Texture | null }, uAspect: { value: 1 }, uTime: shared.uTime, uGrain: { value: 1 }, uDrama: { value: 0 }, uImpact: { value: 0 } },
   vertexShader: 'varying vec2 vUv; void main() { vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
-  fragmentShader: /* glsl */ `uniform sampler2D tDiffuse; uniform float uAspect, uTime, uDrama, uImpact; varying vec2 vUv;
+  fragmentShader: /* glsl */ `uniform sampler2D tDiffuse; uniform float uAspect, uTime, uDrama, uImpact, uGrain; varying vec2 vUv;
     void main() {
       vec2 toEdge = vUv - 0.5;
       float ca = uImpact * 0.0085 * dot(toEdge, toEdge);
@@ -79,7 +79,7 @@ const Vignette = {
       float bar = 0.048 * smoothstep(0.35, 1.0, uDrama);
       c.rgb *= smoothstep(bar, bar + 0.008, min(vUv.y, 1.0 - vUv.y));
       float g = fract(sin(dot(vUv * 913.7 + fract(uTime), vec2(12.9898, 78.233))) * 43758.5453) - 0.5;
-      c.rgb += c.rgb * g * 0.045 + g * 0.0016;
+      c.rgb += (c.rgb * g * 0.045 + g * 0.0016) * uGrain;
       gl_FragColor = c;
     }`,
 }
@@ -334,7 +334,10 @@ export class Stage {
       const bright = this.bloom.materialHighPassFilter
       bright.fragmentShader = bright.fragmentShader.replace(/\}\s*$/, 'vec2 rim = smoothstep(vec2(0.0), vec2(0.05), min(vUv, 1.0 - vUv)); gl_FragColor.rgb *= rim.x * rim.y; }')
       c.addPass((this.grade = new ShaderPass(Vignette)))
-      if (cinema) c.addPass(new FXAAPass())
+      if (cinema) {
+        this.grade.uniforms.uGrain!.value = 0
+        c.addPass(new FXAAPass())
+      }
       c.addPass(new OutputPass())
     }
     this.resize()
@@ -410,18 +413,9 @@ export class Stage {
     this.setGhosts([])
   }
 
-  /** Hides marbles before `intro()` so an active vocal can finish over the clean board before stones rain down. */
-  hideMarbles(): void {
-    if (this.reduced) return
-    for (const m of this.marbles) m.mesh.visible = false
-  }
-
   /** The marbles drop in one after another at the start of a game. */
   intro(): void {
-    if (this.reduced) {
-      for (const m of this.marbles) m.mesh.visible = true
-      return
-    }
+    if (this.reduced) return
     let lastHitAt = 0
     this.marbles.forEach((m, i) => {
       const y0 = 5 + (i % 7) * 0.35
@@ -915,7 +909,8 @@ export class Stage {
   /** Advances the scene by `real` seconds. */
   step(real: number): void {
     this.slowmo += (this.tSlow - this.slowmo) * (1 - Math.exp(-real * 9))
-    const dt = real * this.slowmo
+    const speed = this.slowmo
+    const dt = real * speed
     shared.uTime.value += dt
     shared.uFire.value += (this.fireTarget - shared.uFire.value) * (1 - Math.exp(-real * 1.6))
     shared.uCold.value += (this.coldTarget - shared.uCold.value) * (1 - Math.exp(-real * 1.2))
@@ -961,7 +956,7 @@ export class Stage {
       this.grade.uniforms.uDrama!.value = this.drama
       this.grade.uniforms.uImpact!.value = this.impact
     }
-    this.abyss.update(dt, this.renderer)
+    this.abyss.update(real, speed, this.renderer)
     ;(this.scene.fog as THREE.FogExp2).density = 0.0215 * Math.min(1, 15 / this.rig.distance)
     this.rig.update(real, shared.uTime.value, innerWidth, innerHeight)
   }
@@ -983,7 +978,6 @@ export class Stage {
       u.uInverse!.value.multiplyMatrices(this.camera.matrixWorld, this.camera.projectionMatrixInverse)
       u.tDepth!.value = this.composer.readBuffer.depthTexture
       u.uAmount!.value = this.reduced ? 0 : k
-      u.uTime!.value = shared.uTime.value
       u.uFocus!.value = this.rig.menu ? this.rig.distance - 0.5 : this.camera.position.distanceTo(this.rig.shot.look)
     }
     if (this.composer) this.composer.render()

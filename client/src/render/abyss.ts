@@ -31,7 +31,7 @@ export interface Abyss {
   burst(at: THREE.Vector3, n: number, speed: number, up?: number): void
   /** A tiny wisp of basalt dust & heat puff on a heavy Sumito push on the plate. */
   dust(x: number, y: number, z: number, strength?: number): void
-  update(dt: number, renderer: THREE.WebGLRenderer): void
+  update(real: number, speed: number, renderer: THREE.WebGLRenderer): void
   setDensity(k: number, cinematic: boolean): void
   /** The photographs of the rock are there. */
   ready: Promise<unknown>
@@ -313,11 +313,12 @@ export async function makeAbyss(photos: { crust: Promise<Blob>; basalt: Promise<
       })
       later(0.12, () => burst(new THREE.Vector3(x, LAVA_Y + 0.4, z), 90, 8.5, 1.9))
     },
-    update(dt, renderer) {
+    update(real, speed, renderer) {
+      const dt = real * speed
       const sh = shared.uShock.value
       if (sh.w > 0 && (sh.z += dt) > 7) sh.w = 0
       rush.mesh.visible = Math.abs(rush.speed.value) > 3 || rushWarm-- > 0
-      sim.update(renderer, dt)
+      sim.update(renderer, real, speed)
       lakeReflection.value = sim.map.value
       for (const e of [...events]) if ((e.t -= dt) <= 0) {
         events.delete(e)

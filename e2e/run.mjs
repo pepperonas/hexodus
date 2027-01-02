@@ -321,6 +321,30 @@ Object.assign(tests, {
     assert.equal(await p.evaluate(() => Math.round(window.__hexodus.stage.camera.fov)), 32)
     assert.equal((await state(p)).n, 0, 'the tap was not a move')
   },
+  // A single impulse must decay even if every other display frame takes twice as long.
+  async lavaStability() {
+    const p = await open({ viewport: { width: 640, height: 400 } })
+    const peaks = await p.evaluate(() => {
+      const { stage } = window.__hexodus
+      stage.frozen = true
+      const { sim } = stage.abyss
+      const heights = []
+      for (const quality of ['cinematic', 'high']) {
+        stage.setQuality(quality)
+        sim.hit(6, 0, -12, 0.5, 1.05)
+        for (let i = 0; i < 180; i++) sim.update(stage.renderer, i % 2 ? 1 / 60 : 1 / 30, 1)
+        const target = sim.program.target
+        const data = new Uint16Array(target.width * target.height * 4)
+        stage.renderer.readRenderTargetPixels(target, 0, 0, target.width, target.height, data)
+        // G stores wave height in binary16. Absolute magnitudes sort by unsigned bits.
+        let max = 0
+        for (let j = 1; j < data.length; j += 4) max = Math.max(max, data[j] & 0x7fff)
+        heights.push(max)
+      }
+      return heights
+    })
+    for (const peak of peaks) assert.ok(peak > 0 && peak < 0x3c00, 'wave failed to decay below one unit')
+  },
   // nothing may flash: from picture to picture the brightness of the whole screen changes only a little
   async flicker() {
     const p = await open({ viewport: { width: 640, height: 400 } })
