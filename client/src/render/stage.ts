@@ -410,9 +410,19 @@ export class Stage {
     this.setGhosts([])
   }
 
+  /** Hides marbles before `intro()` so an active vocal can finish over the clean board before stones rain down. */
+  hideMarbles(): void {
+    if (this.reduced) return
+    for (const m of this.marbles) m.mesh.visible = false
+  }
+
   /** The marbles drop in one after another at the start of a game. */
   intro(): void {
-    if (this.reduced) return
+    if (this.reduced) {
+      for (const m of this.marbles) m.mesh.visible = true
+      return
+    }
+    let lastHitAt = 0
     this.marbles.forEach((m, i) => {
       const y0 = 5 + (i % 7) * 0.35
       let t = -((X[m.cell]! + 5) * 0.045 + (m.color === 1 ? 0 : 0.12))
@@ -431,7 +441,11 @@ export class Stage {
         if (!landed) {
           landed = true
           t = 0
-          this.sound?.hit(0.25, X[m.cell]! / 5)
+          const now = performance.now()
+          if (now - lastHitAt >= 48) {
+            lastHitAt = now
+            this.sound?.hit(0.22, X[m.cell]! / 5)
+          }
           if (i % 5 === 0) this.board.pulse(X[m.cell]!, Z[m.cell]!, 0.5)
         }
         m.mesh.position.y = REST_Y + Math.abs(Math.sin(t * 16)) * 0.16 * Math.exp(-t * 9)

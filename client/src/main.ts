@@ -538,10 +538,9 @@ function startAi(): void {
   const me = lot() ? BLACK : WHITE
   names = { me: S.name || t('you'), foe: t(`l${S.level}` as Key) }
   foeAway = false
-  playAi(S.level as Level, me, S.layout, undefined, S.clock)
-  drawn(me === BLACK)
+  playAi(S.level as Level, me, S.layout, undefined, S.clock, undefined, () => drawn(me === BLACK))
 }
-function playAi(level: Level, me: Color, layoutName: typeof S.layout, start?: Match['game'], clock: ClockPreset = 'none', clockMs?: [number, number]): void {
+function playAi(level: Level, me: Color, layoutName: typeof S.layout, start?: Match['game'], clock: ClockPreset = 'none', clockMs?: [number, number], onDrop?: () => void): void {
   const saveClock = (m: Match) => {
     const snap = m.clock
     return snap ? { clock: snap.preset, clockMs: [Math.max(100, snap.ms[1]), Math.max(100, snap.ms[2])] as [number, number] } : {}
@@ -554,9 +553,9 @@ function playAi(level: Level, me: Color, layoutName: typeof S.layout, start?: Ma
   }, start, clock, clockMs)
   keepGame(null)
   if (start) keepGame({ level, me, layout: layoutName, moves: [...start.moves], ...saveClock(m) })
-  m.begin()
+  m.begin(sound.isSpeaking() ? sound.whenVoiceDone() : undefined, onDrop)
 }
-function playLocal(duo: typeof S.duo, layoutName: typeof S.layout, start?: Match['game'], clock: ClockPreset = 'none', clockMs?: [number, number]): void {
+function playLocal(duo: typeof S.duo, layoutName: typeof S.layout, start?: Match['game'], clock: ClockPreset = 'none', clockMs?: [number, number], onDrop?: () => void): void {
   names = { me: duo[0] || t('black'), foe: duo[1] || t('white') }
   foeAway = false
   const keep = (m: Match) => {
@@ -574,14 +573,13 @@ function playLocal(duo: typeof S.duo, layoutName: typeof S.layout, start?: Match
   }, start, clock, clockMs)
   if (start) keep(m)
   else keepGame(null)
-  m.begin()
+  m.begin(sound.isSpeaking() ? sound.whenVoiceDone() : undefined, onDrop)
 }
 /** Two players here: the lot gives one of them the black marbles and with them the first move. */
 function startLocal(): void {
   const duo: typeof S.duo = [S.duo[0] || t('p1'), S.duo[1] || t('p2')]
   const first = lot() ? 0 : 1
-  playLocal(first === 0 ? duo : [duo[1], duo[0]], S.layout, undefined, S.clock)
-  lots.show(duo, first, `${duo[first]} ${t('begins')}`)
+  playLocal(first === 0 ? duo : [duo[1], duo[0]], S.layout, undefined, S.clock, undefined, () => lots.show(duo, first, `${duo[first]} ${t('begins')}`))
 }
 /** Shows the lot of a game with one player at this page. */
 function drawn(mine: boolean): void {
@@ -836,10 +834,7 @@ function server(m: ServerMsg): void {
         } })
         n.syncClock(m.clock)
         if (m.moves.length || m.end) n.sync(m.layout, m.moves, m.end)
-        else {
-          n.begin()
-          drawn(color === BLACK)
-        }
+        else n.begin(sound.isSpeaking() ? sound.whenVoiceDone() : undefined, () => drawn(color === BLACK))
       }
       iWant = m.rematch.me
       theyWant = m.rematch.them

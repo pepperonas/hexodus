@@ -86,12 +86,26 @@ export class Match {
     this.refresh()
   }
 
-  begin(): void {
-    this.stage.intro()
-    this.queue = new Promise((ok) => setTimeout(ok, this.stage.reduced ? 100 : 1500))
-    void this.queue.then(() => {
-      this.started = true
-      this.turn()
+  begin(wait?: Promise<void>, onDrop?: () => void): void {
+    const drop = () => {
+      if (!this.alive || this.started) return
+      this.stage.intro()
+      onDrop?.()
+      this.queue = new Promise((ok) => setTimeout(ok, this.stage.reduced ? 100 : 1500))
+      void this.queue.then(() => {
+        if (!this.alive) return
+        this.started = true
+        this.turn()
+      })
+    }
+    if (!wait || this.stage.reduced) return drop()
+    this.stage.hideMarbles()
+    const era = this.era
+    this.showing++
+    this.queue = wait.then(() => {
+      if (!this.alive || this.era !== era) return
+      this.showing = Math.max(0, this.showing - 1)
+      drop()
     })
   }
   dispose(): void {

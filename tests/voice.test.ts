@@ -2,7 +2,7 @@ import { existsSync, statSync } from 'node:fs'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import { BLACK, WHITE } from '../shared/game/index.ts'
-import { analyzeSpeech } from '../client/src/audio.ts'
+import { analyzeSpeech, Sound } from '../client/src/audio.ts'
 import { alignBeats } from '../client/src/ui/caption.ts'
 import { DROP_TEXTS, END_ONYX_TEXTS, END_PEARL_TEXTS, GREET_TEXTS } from '../client/src/audio/texts.ts'
 import {
@@ -160,5 +160,13 @@ describe('voice deck', () => {
     const fb = alignBeats('Geschmolzen. Vergessen.', 4, 0.1)
     expect(fb.beats).toHaveLength(2)
     expect(fb.beats[1]!.at).toBeGreaterThan(fb.beats[0]!.at)
+  })
+
+  it('resolves whenVoiceDone immediately when idle or stopped', async () => {
+    const s = new Sound()
+    expect(s.isSpeaking()).toBe(false)
+    await expect(s.whenVoiceDone()).resolves.toBeUndefined()
+    s.stopVoice()
+    expect(s.isSpeaking()).toBe(false)
   })
 })
